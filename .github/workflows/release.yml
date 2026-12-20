@@ -1,0 +1,26 @@
+name: Release
+
+# Pushing a tag (for example v0.1.0) packages the addon and uploads it to
+# CurseForge, and attaches the same zip to a GitHub release.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Pinned: v2.7.0 is the first packager release that files Interface
+      # 16xxx under the Forever game version.
+      - uses: BigWigsMods/packager@v2.7.0
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}

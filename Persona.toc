@@ -1,7 +1,8 @@
 ## Interface: 16001
 ## Title: Persona
 ## Notes: Collaborative prose roleplay scenes with separate in-character and out-of-character streams.
-## Version: 0.1.0
+## Version: @project-version@
+## X-Curse-Project-ID: 1889062
 ## SavedVariables: PersonaDB
 ## SavedVariablesPerCharacter: PersonaCharDB
 ## OptionalDeps: totalRP3, LibSharedMedia-3.0, SharedMedia, ElvUI

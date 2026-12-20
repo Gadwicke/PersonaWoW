@@ -1,0 +1,8 @@
+package-as: Persona
+
+ignore:
+  - README.md
+  - logo.svg
+  - logo.png
+  - tests
+  - .github

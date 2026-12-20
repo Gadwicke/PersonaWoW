@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>Persona</title>
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="38%" r="75%">
+      <stop offset="0" stop-color="#3a2214"/>
+      <stop offset="1" stop-color="#120a06"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f4d67a"/>
+      <stop offset="1" stop-color="#c9973a"/>
+    </linearGradient>
+    <clipPath id="left"><rect x="0" y="0" width="256" height="512"/></clipPath>
+    <clipPath id="right"><rect x="256" y="0" width="256" height="512"/></clipPath>
+  </defs>
+
+  <!-- Plate -->
+  <rect x="8" y="8" width="496" height="496" rx="72" fill="url(#bg)"/>
+  <rect x="20" y="20" width="472" height="472" rx="62" fill="none" stroke="#8a6a35" stroke-width="6"/>
+
+  <!-- Left half of the mask: solid, the character -->
+  <g clip-path="url(#left)">
+    <path fill="url(#gold)" fill-rule="evenodd" d="
+      M256 92 C176 92 116 116 108 168 C98 244 120 336 174 390 C202 418 232 430 256 430
+      C280 430 310 418 338 390 C392 336 414 244 404 168 C396 116 336 92 256 92 Z
+      M150 228 Q194 188 238 232 Q194 262 150 228 Z"/>
+    <path fill="none" stroke="#1a0f08" stroke-width="12" stroke-linecap="round" d="M208 338 Q256 372 304 338"/>
+  </g>
+
+  <!-- Right half: outline only, the writer behind it -->
+  <g clip-path="url(#right)" fill="none" stroke="url(#gold)" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-width="14" d="
+      M256 99 C332 99 389 121 397 170 C406 243 385 331 333 385 C307 411 279 423 256 423"/>
+    <path stroke-width="12" d="M362 228 Q318 188 274 232 Q318 262 362 228 Z"/>
+    <path stroke-width="12" d="M208 338 Q256 372 304 338"/>
+  </g>
+</svg>
