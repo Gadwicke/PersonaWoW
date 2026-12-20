@@ -1,0 +1,35 @@
+## Interface: 16001
+## Title: Persona
+## Notes: Collaborative prose roleplay scenes with separate in-character and out-of-character streams.
+## Version: 0.1.0
+## SavedVariables: PersonaDB
+## SavedVariablesPerCharacter: PersonaCharDB
+## OptionalDeps: totalRP3, LibSharedMedia-3.0, SharedMedia, ElvUI
+## IconTexture: Interface\Icons\INV_Misc_Book_09
+## Category-enUS: Roleplay
+## AddonCompartmentFunc: Persona_OnAddonCompartmentClick
+
+Libs\LibStub\LibStub.lua
+Libs\ChatThrottleLib\ChatThrottleLib.lua
+Libs\LibDeflate\LibDeflate.lua
+Libs\LibEditMode\embed.xml
+
+Core.lua
+Codec.lua
+Store.lua
+Comm.lua
+Characters.lua
+Protocol.lua
+Format.lua
+
+UI\Widgets.lua
+UI\Theme.lua
+UI\MessageList.lua
+UI\Dialogs.lua
+UI\Composer.lua
+UI\Main.lua
+UI\Mini.lua
+UI\Toast.lua
+UI\EditMode.lua
+UI\Options.lua
+UI\Tooltip.lua

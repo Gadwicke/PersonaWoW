@@ -1,0 +1,504 @@
+-- Store: scenes, members and messages, with the merge rules that keep every
+-- member's copy of a scene identical.
+--
+-- There is no server, so each member holds the full record and copies converge:
+--   * a message is keyed by an id its author generates once (posting twice with
+--     the same id is a no-op, which is what makes retries safe);
+--   * edits, reattributions and deletions raise the message's revision, and the
+--     higher revision wins (only the author ever makes one);
+--   * a deletion leaves a tombstone so that it propagates;
+--   * scene details and each member entry carry a stamp, and the later stamp wins.
+
+local _, ns = ...
+
+local Store = {}
+ns.Store = Store
+
+local DAY = 86400000
+local MOD = 4294967296
+local floor = math.floor
+
+local cache = {} -- scene id -> derived lists and hashes; never saved
+
+-- ---------------------------------------------------------------------------
+-- Hashing
+-- ---------------------------------------------------------------------------
+
+local function hash(text)
+	local h = 5381
+	for i = 1, #text do
+		h = (h * 33 + text:byte(i)) % MOD
+	end
+	return h
+end
+Store.Hash = hash
+
+local function itemHash(msg)
+	return hash(msg.id .. ":" .. (msg.r or 0))
+end
+
+-- ---------------------------------------------------------------------------
+-- Derived per-scene cache: sorted lists per mode and per-day hashes
+-- ---------------------------------------------------------------------------
+
+local function before(a, b)
+	if a.t ~= b.t then
+		return a.t < b.t
+	end
+	return a.id < b.id
+end
+
+local function getCache(scene)
+	local c = cache[scene.id]
+	if c and c.source == scene.msgs then
+		return c
+	end
+	c = { source = scene.msgs, ic = {}, ooc = {}, buckets = {}, total = 0 }
+	for _, msg in pairs(scene.msgs) do
+		local day = floor(msg.t / DAY)
+		local h = itemHash(msg)
+		c.buckets[day] = ((c.buckets[day] or 0) + h) % MOD
+		c.total = (c.total + h) % MOD
+		if not msg.d then
+			local list = c[msg.m]
+			list[#list + 1] = msg
+		end
+	end
+	table.sort(c.ic, before)
+	table.sort(c.ooc, before)
+	cache[scene.id] = c
+	return c
+end
+
+local function insertSorted(list, msg)
+	local lo, hi = 1, #list + 1
+	while lo < hi do
+		local mid = floor((lo + hi) / 2)
+		if before(list[mid], msg) then
+			lo = mid + 1
+		else
+			hi = mid
+		end
+	end
+	table.insert(list, lo, msg)
+end
+
+local function removeFrom(list, msg)
+	for i = #list, 1, -1 do
+		if list[i] == msg then
+			table.remove(list, i)
+			return
+		end
+	end
+end
+
+-- ---------------------------------------------------------------------------
+-- Scenes
+-- ---------------------------------------------------------------------------
+
+function Store.Scenes()
+	return ns.db.scenes
+end
+
+function Store.Get(id)
+	return id and ns.db.scenes[id] or nil
+end
+
+function Store.Create(title, desc)
+	local stamp = ns.Stamp()
+	local scene = {
+		id = ns.NewId(12),
+		title = ns.Clip(title, ns.LIMITS.title),
+		desc = ns.Clip(desc or "", ns.LIMITS.desc),
+		owner = ns.me,
+		created = stamp,
+		metaTs = stamp,
+		archived = false,
+		members = { [ns.me] = { s = "in", t = stamp, j = stamp } },
+		msgs = {},
+		read = { ic = 0, ooc = 0 },
+	}
+	ns.db.scenes[scene.id] = scene
+	return scene
+end
+
+function Store.Delete(id)
+	ns.db.scenes[id] = nil
+	ns.db.drafts[id] = nil
+	cache[id] = nil
+end
+
+-- Sets the title, description, archived flag or owner, stamping the change.
+function Store.SetDetails(scene, title, desc, archived, owner)
+	if owner ~= nil then scene.owner = owner end
+	if title ~= nil then scene.title = ns.Clip(title, ns.LIMITS.title) end
+	if desc ~= nil then scene.desc = ns.Clip(desc, ns.LIMITS.desc) end
+	if archived ~= nil then scene.archived = archived and true or false end
+	scene.metaTs = ns.Stamp()
+end
+
+-- ---------------------------------------------------------------------------
+-- Members
+-- ---------------------------------------------------------------------------
+
+function Store.State(scene, full)
+	local entry = scene.members[full]
+	return entry and entry.s or nil
+end
+
+function Store.Mine(scene)
+	return Store.State(scene, ns.me)
+end
+
+-- True when we are a current member and the scene accepts posts from `full`.
+function Store.BothIn(scene, full)
+	return Store.State(scene, ns.me) == "in" and Store.State(scene, full) == "in"
+end
+
+function Store.SetMember(scene, full, state)
+	local old = scene.members[full]
+	local stamp = ns.Stamp()
+	local joined = old and old.j or nil
+	if state == "in" and not (old and old.s == "in") then
+		joined = stamp
+	end
+	scene.members[full] = { s = state, t = stamp, j = joined }
+end
+
+local function memberOrder(scene)
+	return function(a, b)
+		local ja = scene.members[a].j or scene.members[a].t
+		local jb = scene.members[b].j or scene.members[b].t
+		if ja ~= jb then
+			return ja < jb
+		end
+		return a < b
+	end
+end
+
+-- Members in the given state, in join order.
+function Store.Members(scene, state)
+	local out = {}
+	for full, entry in pairs(scene.members) do
+		if entry.s == state then
+			out[#out + 1] = full
+		end
+	end
+	table.sort(out, memberOrder(scene))
+	return out
+end
+
+-- ---------------------------------------------------------------------------
+-- Scene details on the wire
+-- ---------------------------------------------------------------------------
+
+function Store.Meta(scene)
+	local members = {}
+	for full, entry in pairs(scene.members) do
+		members[full] = { s = entry.s, t = entry.t, j = entry.j }
+	end
+	return {
+		id = scene.id,
+		ti = scene.title,
+		de = scene.desc,
+		ow = scene.owner,
+		cr = scene.created,
+		mt = scene.metaTs,
+		ar = scene.archived and true or false,
+		mb = members,
+	}
+end
+
+local function isStamp(value)
+	return type(value) == "number" and value > 0 and value < 1e14
+end
+
+local function isName(value)
+	return ns.IsId(value)
+end
+
+local STATES = { ["in"] = true, inv = true, out = true }
+
+-- Returns a sanitised copy of received scene details, or nil if malformed.
+function Store.CleanMeta(w)
+	if type(w) ~= "table" then return nil end
+	if type(w.id) ~= "string" or not w.id:match("^%w+$") or #w.id < 6 or #w.id > 24 then return nil end
+	if type(w.ti) ~= "string" or type(w.de) ~= "string" then return nil end
+	if not isName(w.ow) or not isStamp(w.cr) or not isStamp(w.mt) then return nil end
+	if type(w.mb) ~= "table" then return nil end
+	local members, count = {}, 0
+	for full, entry in pairs(w.mb) do
+		if not isName(full) or type(entry) ~= "table" then return nil end
+		if not STATES[entry.s] or not isStamp(entry.t) then return nil end
+		if entry.j ~= nil and not isStamp(entry.j) then return nil end
+		members[full] = { s = entry.s, t = entry.t, j = entry.j }
+		count = count + 1
+		if count > 80 then return nil end
+	end
+	return {
+		id = w.id,
+		ti = ns.Clip(w.ti, ns.LIMITS.title),
+		de = ns.Clip(w.de, ns.LIMITS.desc),
+		ow = w.ow,
+		cr = w.cr,
+		mt = w.mt,
+		ar = w.ar and true or false,
+		mb = members,
+	}
+end
+
+function Store.CreateFromMeta(meta)
+	local scene = {
+		id = meta.id,
+		title = meta.ti,
+		desc = meta.de,
+		owner = meta.ow,
+		created = meta.cr,
+		metaTs = meta.mt,
+		archived = meta.ar,
+		members = meta.mb,
+		msgs = {},
+		read = { ic = 0, ooc = 0 },
+	}
+	ns.db.scenes[scene.id] = scene
+	return scene
+end
+
+-- Merges received details into a scene. Returns true if anything changed.
+function Store.MergeMeta(scene, meta)
+	local changed = false
+	if meta.mt > scene.metaTs then
+		scene.title, scene.desc, scene.archived, scene.metaTs = meta.ti, meta.de, meta.ar, meta.mt
+		scene.owner = meta.ow
+		changed = true
+	end
+	for full, entry in pairs(meta.mb) do
+		local mine = scene.members[full]
+		if not mine or entry.t > mine.t then
+			scene.members[full] = entry
+			changed = true
+		end
+	end
+	return changed
+end
+
+function Store.MetaHash(scene)
+	local names = {}
+	for full in pairs(scene.members) do
+		names[#names + 1] = full
+	end
+	table.sort(names)
+	local parts = { scene.title, scene.desc, scene.owner, string.format("%.0f", scene.metaTs), scene.archived and "1" or "0" }
+	for _, full in ipairs(names) do
+		local entry = scene.members[full]
+		parts[#parts + 1] = full .. ":" .. entry.s .. ":" .. string.format("%.0f", entry.t)
+	end
+	return hash(table.concat(parts, "\1"))
+end
+
+-- ---------------------------------------------------------------------------
+-- Messages
+-- ---------------------------------------------------------------------------
+
+-- The fields of a message that travel between clients. Delivery flags stay local.
+function Store.Wire(msg)
+	return {
+		id = msg.id, m = msg.m, a = msg.a, t = msg.t, r = msg.r, e = msg.e,
+		x = msg.x, d = msg.d, cn = msg.cn, cc = msg.cc, ci = msg.ci,
+		cr = msg.cr, cs = msg.cs, cu = msg.cu,
+	}
+end
+
+local function cleanIcon(icon)
+	if type(icon) == "number" then
+		if icon > 0 and icon < 1e9 and icon == floor(icon) then
+			return icon
+		end
+	elseif type(icon) == "string" then
+		if #icon > 0 and #icon <= 160 and not icon:find("[|%c]") then
+			return icon
+		end
+	end
+	return nil
+end
+Store.CleanIcon = cleanIcon
+
+local function cleanColor(color)
+	if type(color) == "string" and color:match("^%x%x%x%x%x%x$") then
+		return color:lower()
+	end
+	return nil
+end
+Store.CleanColor = cleanColor
+
+-- Returns a sanitised copy of a received message, or nil if malformed.
+function Store.CleanMessage(w)
+	if type(w) ~= "table" then return nil end
+	if type(w.id) ~= "string" or not w.id:match("^%w+$") or #w.id < 6 or #w.id > 24 then return nil end
+	if w.m ~= "ic" and w.m ~= "ooc" then return nil end
+	if not isName(w.a) or not isStamp(w.t) then return nil end
+	local rev = w.r or 0
+	if type(rev) ~= "number" or rev < 0 or rev > 1e6 or rev ~= floor(rev) then return nil end
+	if w.e ~= nil and not isStamp(w.e) then return nil end
+	local msg = { id = w.id, m = w.m, a = w.a, t = floor(w.t), r = rev, e = w.e }
+	if w.d then
+		msg.d = true
+		return msg
+	end
+	if type(w.x) ~= "string" or w.x == "" or #w.x > ns.LIMITS.text then return nil end
+	msg.x = (w.x:gsub("%z", ""))
+	local name = type(w.cn) == "string" and ns.Trim((w.cn:gsub("[|%c]", ""))) or ""
+	if name ~= "" then
+		msg.cn = ns.Clip(name, ns.LIMITS.name)
+		msg.cc = cleanColor(w.cc)
+		msg.ci = cleanIcon(w.ci)
+		if type(w.cr) == "string" and #w.cr <= 24 and w.cr:match("^%a+$") then
+			msg.cr = w.cr
+		end
+		if w.cs == 2 or w.cs == 3 then
+			msg.cs = w.cs
+		end
+		msg.cu = w.cu and true or nil
+	end
+	return msg
+end
+
+-- Adds a message or applies a newer revision of one.
+-- Returns "new" or "upd" plus the stored message, or nil if nothing changed.
+function Store.Merge(scene, incoming)
+	local c = getCache(scene)
+	local current = scene.msgs[incoming.id]
+	if not current then
+		scene.msgs[incoming.id] = incoming
+		local day = floor(incoming.t / DAY)
+		local h = itemHash(incoming)
+		c.buckets[day] = ((c.buckets[day] or 0) + h) % MOD
+		c.total = (c.total + h) % MOD
+		if not incoming.d then
+			insertSorted(c[incoming.m], incoming)
+		end
+		c.stats = nil
+		return "new", incoming
+	end
+
+	if (incoming.r or 0) <= (current.r or 0) then
+		return nil, current
+	end
+
+	local day = floor(current.t / DAY)
+	local oldHash = itemHash(current)
+	local wasDeleted = current.d
+
+	-- The id, author, mode and creation time never change: a message cannot
+	-- move between the in-character and out-of-character streams.
+	current.r = incoming.r
+	current.e = incoming.e
+	current.x = incoming.x
+	current.d = incoming.d
+	current.cn, current.cc, current.ci = incoming.cn, incoming.cc, incoming.ci
+	current.cr, current.cs, current.cu = incoming.cr, incoming.cs, incoming.cu
+	current.ok, current.fail = nil, nil
+
+	local newHash = itemHash(current)
+	c.buckets[day] = ((c.buckets[day] or 0) - oldHash + newHash) % MOD
+	c.total = (c.total - oldHash + newHash) % MOD
+	if current.d and not wasDeleted then
+		removeFrom(c[current.m], current)
+	elseif wasDeleted and not current.d then
+		insertSorted(c[current.m], current)
+	end
+	c.stats = nil
+	return "upd", current
+end
+
+-- The visible messages of one stream, oldest first. Do not modify the result.
+function Store.List(scene, mode)
+	return getCache(scene)[mode]
+end
+
+function Store.Message(scene, id)
+	return scene.msgs[id]
+end
+
+-- Per-day hashes and the whole-scene hash, used to find what a peer is missing.
+function Store.Buckets(scene)
+	local c = getCache(scene)
+	return c.buckets, c.total
+end
+
+function Store.TotalHash(scene)
+	return getCache(scene).total
+end
+
+-- Every message id of one day, with its revision.
+function Store.Inventory(scene, day)
+	local out = {}
+	for id, msg in pairs(scene.msgs) do
+		if floor(msg.t / DAY) == day then
+			out[id] = msg.r or 0
+		end
+	end
+	return out
+end
+
+function Store.LastOwn(scene, mode)
+	local list = Store.List(scene, mode)
+	for i = #list, 1, -1 do
+		if list[i].a == ns.me then
+			return list[i]
+		end
+	end
+	return nil
+end
+
+-- ---------------------------------------------------------------------------
+-- Stats and unread tracking
+-- ---------------------------------------------------------------------------
+
+function Store.Stats(scene)
+	local c = getCache(scene)
+	if c.stats then
+		return c.stats
+	end
+	local stats = { messages = 0, words = 0, chars = 0 }
+	for _, msg in ipairs(c.ic) do
+		local text = msg.x or ""
+		if ns.Trim(text) ~= "***" then
+			stats.messages = stats.messages + 1
+			local _, words = text:gsub("%S+", "")
+			stats.words = stats.words + words
+			-- Count characters, not bytes: skip UTF-8 continuation bytes.
+			local _, continuation = text:gsub("[\128-\191]", "")
+			stats.chars = stats.chars + #text - continuation
+		end
+	end
+	c.stats = stats
+	return stats
+end
+
+function Store.Unread(scene, mode)
+	local list = Store.List(scene, mode)
+	local read = scene.read and scene.read[mode] or 0
+	local count = 0
+	for i = #list, 1, -1 do
+		local msg = list[i]
+		if msg.t <= read then
+			break
+		end
+		if msg.a ~= ns.me then
+			count = count + 1
+		end
+	end
+	return count
+end
+
+function Store.MarkRead(scene, mode)
+	local list = Store.List(scene, mode)
+	local last = list[#list]
+	scene.read = scene.read or { ic = 0, ooc = 0 }
+	if last and last.t > (scene.read[mode] or 0) then
+		scene.read[mode] = last.t
+		return true
+	end
+	return false
+end
