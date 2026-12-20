@@ -22,6 +22,9 @@ jobs:
         run: |
           git clone --quiet "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
           git checkout --quiet "${GITHUB_REF_NAME}"
+          # The packager works out where to publish the GitHub release from
+          # this address, and only recognises the plain form.
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
 
       # Pinned: v2.7.0 is the first packager release that files Interface
       # 16xxx under the Forever game version.
