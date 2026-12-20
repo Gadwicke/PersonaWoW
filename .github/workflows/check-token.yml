@@ -1,0 +1,32 @@
+name: Check CurseForge token
+
+# Run by hand from the Actions tab (or `gh workflow run`). Reports whether the
+# CF_API_KEY secret has a value and whether CurseForge accepts it. The token
+# itself is never printed.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the token
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+        run: |
+          if [ -z "$CF_API_KEY" ]; then
+            echo "::error::CF_API_KEY is empty or not set."
+            exit 1
+          fi
+          echo "CF_API_KEY has a value (${#CF_API_KEY} characters)."
+          status=$(curl -s -o /dev/null -w "%{http_code}" \
+            -H "X-Api-Token: $CF_API_KEY" \
+            "https://wow.curseforge.com/api/game/versions")
+          if [ "$status" = "200" ]; then
+            echo "CurseForge accepted the token."
+          else
+            echo "::error::CurseForge answered HTTP $status; the token was not accepted."
+            exit 1
+          fi
