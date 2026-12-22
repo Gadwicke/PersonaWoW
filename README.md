@@ -96,7 +96,8 @@ messages.
 
 ## Roadmap
 
-- **Next:** a Retail build, support for MyRolePlay and XRP profiles, safer
+- **Next:** a Retail build, support for MyRolePlay and XRP profiles, a simple
+  built-in profile for people who use neither, safer
   invitations (ignore list, friends-and-guild-only option), and rules so different
   versions of Persona work together.
 - **Then:** invite from right-click menus, a one-click link for people who don't

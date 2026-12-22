@@ -12,6 +12,11 @@ move as testing and feedback come in.
 - **Other profile addons.** Read your identity and character card from MyRolePlay
   and XRP as well as Total RP 3. They share a common profile format, so one reader
   should cover them and any other addon that uses it.
+- **A simple profile of its own.** For people who use no profile addon: an
+  editable name, colour, portrait and About text for your main identity, plus a
+  few basic fields (title, race, class, age, "currently") on every Persona
+  character and NPC. A profile addon's details take precedence when you have one.
+  These profiles show on Persona's character cards only.
 - **Invite safety.** Respect the game's ignore list, and add an option to accept
   invitations only from friends and guild members.
 - **In-game verification.** Work through everything that has so far only been
