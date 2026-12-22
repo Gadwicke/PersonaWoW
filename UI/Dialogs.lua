@@ -583,7 +583,7 @@ local function buildIconBrowser(d)
 end
 
 local function buildManager()
-	local d = UI.Dialog("PersonaCharacters", "Characters", 640, 430)
+	local d = UI.Dialog("PersonaCharacters", "Characters", 640, 570)
 	manager = d
 	local body = d.body
 
@@ -609,8 +609,8 @@ local function buildManager()
 	local form = d.form
 
 	d.intro = UI.Text(form, "GameFontHighlightSmall",
-		"Your default identity follows your Total RP 3 profile (or your WoW character); pick it in the list to give it a portrait. "
-		.. "Add extra characters and NPCs here to post as someone else. They are shared by all characters on this account.",
+		"The first entry is you. If you use a roleplay profile addon its details are shown; otherwise fill them in here. "
+		.. "Add extra characters and NPCs to post as someone else. They are shared by all characters on this account.",
 		K.muted)
 	d.intro:SetPoint("TOPLEFT", 0, 0)
 	d.intro:SetPoint("RIGHT", 0, 0)
@@ -706,23 +706,54 @@ local function buildManager()
 	end)
 	d.browse:SetPoint("LEFT", d.iconBox, "RIGHT", 10, 0)
 
-	local bioLabel = label(fields, "About (shown on the character card)")
-	bioLabel:SetPoint("TOPLEFT", 0, -170)
+	-- The simple profile: a few short fields and a longer text.
+	d.profileWidgets = {}
+	local function field(key, text, placeholder, x, y, width, limit)
+		local fieldLabel = label(fields, text)
+		fieldLabel:SetPoint("TOPLEFT", x, y)
+		local box = UI.Input(fields, width or 100, 24, placeholder)
+		box:SetPoint("TOPLEFT", x, y - 16)
+		if not width then
+			box:SetPoint("RIGHT", 0, 0)
+		end
+		box:SetMaxLetters(limit or ns.LIMITS.field)
+		d.profileWidgets[#d.profileWidgets + 1] = fieldLabel
+		d.profileWidgets[#d.profileWidgets + 1] = box
+		d.profileBoxes = d.profileBoxes or {}
+		d.profileBoxes[key] = box
+		return box
+	end
+	field("title", "Title", "For example: Captain of the Night Watch", 0, -170)
+	field("race", "Race", "Race", 0, -214, 136)
+	field("class", "Class or calling", "Class", 144, -214, 136)
+	field("age", "Age", "Age", 288, -214)
+	field("currently", "Currently", "What they are doing right now", 0, -258, nil, 200)
+
+	local bioLabel = label(fields, "About")
+	bioLabel:SetPoint("TOPLEFT", 0, -302)
+	d.bio = UI.TextArea(fields)
+	d.bio:SetPoint("TOPLEFT", 0, -318)
+	d.bio:SetPoint("RIGHT", 0, 0)
+	d.bio:SetPoint("BOTTOM", 0, 34)
+	d.bio.box:SetMaxLetters(ns.LIMITS.bio)
 	d.bioLabel = bioLabel
-	d.linkedNote = UI.Text(fields, "GameFontHighlightSmall",
-		"This is one of your Total RP 3 profiles. Its name, colour and the profile shown on its card come from "
-		.. "Total RP 3 and are edited there.\n\nThe portrait is Persona's own: Total RP 3 only has a small icon, "
-		.. "so you can choose a picture here instead. Leave it empty to use the Total RP 3 icon.", K.muted)
+	d.profileWidgets[#d.profileWidgets + 1] = bioLabel
+	d.profileWidgets[#d.profileWidgets + 1] = d.bio
+
+	d.linkedNote = UI.Text(fields, "GameFontHighlightSmall", "", K.muted)
 	d.linkedNote:SetPoint("TOPLEFT", 0, -176)
 	d.linkedNote:SetPoint("RIGHT", 0, 0)
 	d.linkedNote:SetWordWrap(true)
 	d.linkedNote:SetJustifyV("TOP")
 	d.linkedNote:Hide()
-	d.bio = UI.TextArea(fields)
-	d.bio:SetPoint("TOPLEFT", 0, -186)
-	d.bio:SetPoint("RIGHT", 0, 0)
-	d.bio:SetPoint("BOTTOM", 0, 34)
-	d.bio.box:SetMaxLetters(ns.LIMITS.bio)
+
+	local function readProfile()
+		local profile = {}
+		for _, key in ipairs(Chars.PROFILE_KEYS) do
+			profile[key] = d.profileBoxes[key]:GetText()
+		end
+		return profile
+	end
 
 	d.save = UI.Button(fields, "Save", 100, 24, function()
 		local name = ns.Trim(d.nameBox:GetText())
@@ -732,6 +763,14 @@ local function buildManager()
 		end
 		if d.current and d.current.linked then
 			Chars.SetPortrait(d.current.linked, d.readIcon())
+			if d.current.editable then
+				Chars.SaveSelf({
+					name = name,
+					color = d.colorBox:GetText(),
+					bio = d.bio.box:GetText(),
+					profile = readProfile(),
+				})
+			end
 			d.refresh()
 			return
 		end
@@ -740,6 +779,7 @@ local function buildManager()
 		char.color = d.colorBox:GetText()
 		char.icon = d.readIcon()
 		char.bio = ns.Trim(d.bio.box:GetText())
+		char.profile = readProfile()
 		char.npc = d.npc.active
 		d.current = Chars.Save(char)
 		d.refresh()
@@ -806,20 +846,30 @@ local function buildManager()
 		d.current = char
 		d.fields:Show()
 		local linked = char and char.linked
+		-- A linked entry is read-only apart from its portrait when a profile
+		-- addon owns it; with no profile addon, "you" is edited right here.
+		local locked = linked and not char.editable
 		d.nameBox:SetText(char and char.name or "")
 		d.colorBox:SetText(char and char.color or Chars.PALETTE[math.random(#Chars.PALETTE)])
 		if d.nameBox.SetEnabled then
-			d.nameBox:SetEnabled(not linked)
-			d.colorBox:SetEnabled(not linked)
+			d.nameBox:SetEnabled(not locked)
+			d.colorBox:SetEnabled(not locked)
 		end
 		for _, swatch in ipairs(d.swatches) do
-			swatch:SetShown(not linked)
+			swatch:SetShown(not locked)
 		end
-		d.pick:SetShown(not linked)
+		d.pick:SetShown(not locked)
 		d.npc:SetShown(not linked)
-		d.bio:SetShown(not linked)
-		d.bioLabel:SetShown(not linked)
-		d.linkedNote:SetShown(linked and true or false)
+		for _, widget in ipairs(d.profileWidgets) do
+			widget:SetShown(not locked)
+		end
+		d.linkedNote:SetShown(locked and true or false)
+		if locked then
+			local source = Chars.SourceName() or "your profile addon"
+			d.linkedNote:SetText("This comes from " .. source .. ". Its name, colour and the details shown on its card are edited there."
+				.. "\n\nThe portrait is Persona's own, so you can choose a larger picture here. Leave it empty to use the icon from "
+				.. source .. ".")
+		end
 		local icon = char and char.icon
 		if linked then
 			icon = Chars.PortraitFor(linked)
@@ -829,6 +879,10 @@ local function buildManager()
 		end
 		d.iconBox:SetText(icon and tostring(icon) or "")
 		d.bio.box:SetText(char and char.bio or "")
+		local profile = char and char.profile or {}
+		for _, key in ipairs(Chars.PROFILE_KEYS) do
+			d.profileBoxes[key]:SetText(profile[key] or "")
+		end
 		d.npc:SetActive(char and char.npc or false)
 		d.delete:SetShown(char ~= nil and not linked)
 		d.updatePreview()
@@ -842,7 +896,13 @@ local function buildManager()
 	local function linkedEntries()
 		local out = {}
 		local default = Chars.DefaultIdentity()
-		out[1] = { linked = Chars.DEFAULT, name = default.name, color = default.color, tag = "You" }
+		local own = not Chars.Source() and Chars.Self() or nil
+		out[1] = {
+			linked = Chars.DEFAULT, name = default.name, color = default.color, tag = "You",
+			editable = not Chars.Source(),
+			bio = own and own.bio or nil,
+			profile = own and own.profile or nil,
+		}
 		for _, profile in ipairs(Chars.TRPProfiles()) do
 			out[#out + 1] = { linked = profile.key, name = profile.name, color = profile.color, tag = "TRP" }
 		end

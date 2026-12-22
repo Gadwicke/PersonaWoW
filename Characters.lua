@@ -182,6 +182,107 @@ function Chars.BaseIcon(key)
 	return nil
 end
 
+-- ---------------------------------------------------------------------------
+-- Where your own details come from
+-- ---------------------------------------------------------------------------
+--
+-- In order of preference:
+--   1. Total RP 3, read through its own interface (it has the most detail);
+--   2. any addon that publishes a profile in the shared roleplay-profile
+--      format (MyRolePlay, XRP and others), read from the common `msp` table;
+--   3. the simple profile kept by Persona itself.
+
+local function mspFields()
+	local shared = rawget(_G, "msp")
+	local mine = type(shared) == "table" and shared.my
+	if type(mine) ~= "table" or type(mine.NA) ~= "string" or ns.Trim(mine.NA) == "" then
+		return nil
+	end
+	return mine
+end
+
+-- "trp", "msp" or nil when Persona's own profile is in use.
+function Chars.Source()
+	if trpProfile() then
+		return "trp"
+	elseif mspFields() then
+		return "msp"
+	end
+	return nil
+end
+
+local MSP_ADDONS = { { "MyRolePlay", "MyRolePlay" }, { "XRP", "XRP" }, { "totalRP3", "Total RP 3" } }
+
+-- A display name for the addon your profile comes from.
+function Chars.SourceName()
+	local source = Chars.Source()
+	if source == "trp" then
+		return "Total RP 3"
+	elseif source == "msp" then
+		local loaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+		for _, entry in ipairs(MSP_ADDONS) do
+			if loaded and loaded(entry[1]) then
+				return entry[2]
+			end
+		end
+		return "your profile addon"
+	end
+	return nil
+end
+
+-- A name in the shared format may be wrapped in a colour code.
+local function mspName(field)
+	local color = field:match("|c%x%x(%x%x%x%x%x%x)")
+	local name = field:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("[|%c]", "")
+	name = ns.Trim(name)
+	return name ~= "" and name or nil, color and color:lower() or nil
+end
+
+-- Persona's own details for this WoW character:
+-- { name, color, bio, profile = { title, race, class, age, currently } }.
+function Chars.Self()
+	local selves = ns.account.selves
+	return selves and selves["char:" .. tostring(ns.me)] or nil
+end
+
+local PROFILE_KEYS = { "title", "race", "class", "age", "currently" }
+Chars.PROFILE_KEYS = PROFILE_KEYS
+
+local function cleanOwnProfile(profile)
+	local out
+	if type(profile) == "table" then
+		for _, key in ipairs(PROFILE_KEYS) do
+			local value = profile[key]
+			if type(value) == "string" then
+				value = ns.Trim((value:gsub("[|%c]", " "):gsub("%s+", " ")))
+				if value ~= "" then
+					out = out or {}
+					out[key] = ns.Clip(value, key == "currently" and 200 or ns.LIMITS.field)
+				end
+			end
+		end
+	end
+	return out
+end
+
+-- Saves Persona's own details for this WoW character. An empty name or colour
+-- goes back to the character's real name and class colour.
+function Chars.SaveSelf(data)
+	ns.account.selves = ns.account.selves or {}
+	local name = ns.Clip(ns.Trim((data.name or ""):gsub("[|%c]", "")), ns.LIMITS.name)
+	local entry = {
+		name = name ~= "" and name ~= ns.Short(ns.me) and name or nil,
+		color = ns.Store.CleanColor(data.color),
+		bio = ns.Clip(ns.Trim(data.bio or ""), ns.LIMITS.bio),
+		profile = cleanOwnProfile(data.profile),
+	}
+	if entry.bio == "" then
+		entry.bio = nil
+	end
+	ns.account.selves["char:" .. tostring(ns.me)] = entry
+	ns:Fire("CHARACTERS")
+end
+
 -- The identity that "trp" resolves to right now.
 function Chars.DefaultIdentity()
 	local name = ns.Short(ns.me)
@@ -193,6 +294,23 @@ function Chars.DefaultIdentity()
 		name = trpName or name
 		color = trpColor or color
 		icon = trpIcon
+	else
+		local shared = mspFields()
+		if shared then
+			local sharedName, sharedColor = mspName(shared.NA)
+			name = sharedName or name
+			color = sharedColor or color
+			if type(shared.IC) == "string" and shared.IC ~= "" and not shared.IC:find("[|%c]") then
+				icon = shared.IC:find("[\\/]") and shared.IC or ("Interface\\Icons\\" .. shared.IC)
+			end
+		else
+			local own = Chars.Self()
+			if own then
+				name = own.name or name
+				color = own.color or color
+				bio = own.bio
+			end
+		end
 	end
 	icon = Chars.PortraitFor(Chars.DEFAULT) or icon
 	-- Race and sex let other members draw a portrait when no icon is chosen;
@@ -227,6 +345,7 @@ function Chars.Save(char)
 	char.color = ns.Store.CleanColor(char.color) or "c9a86a"
 	char.icon = ns.Store.CleanIcon(char.icon)
 	char.bio = ns.Clip(char.bio or "", ns.LIMITS.bio)
+	char.profile = cleanOwnProfile(char.profile)
 	char.npc = char.npc and true or false
 	ns.account.chars[char.id] = char
 	ns:Fire("CHARACTERS")
@@ -397,6 +516,64 @@ local function trpProfileSummary(characteristics, about, character)
 	return out
 end
 
+-- A profile from the shared roleplay-profile format.
+local MSP_FIELDS = {
+	{ "RA", "Race" }, { "RC", "Class" }, { "AG", "Age" }, { "PN", "Pronouns" }, { "AE", "Eyes" },
+	{ "AH", "Height" }, { "AW", "Build" }, { "HH", "Residence" }, { "HB", "Birthplace" },
+	{ "NI", "Nickname" }, { "NH", "House" }, { "MO", "Motto" },
+}
+
+local function mspProfileSummary(fields)
+	local out = { f = {} }
+	out.t = clean(plain(fields.NT, ns.LIMITS.field), ns.LIMITS.field)
+	for _, spec in ipairs(MSP_FIELDS) do
+		local value = clean(plain(fields[spec[1]], ns.LIMITS.field), ns.LIMITS.field)
+		if value then
+			out.f[#out.f + 1] = { spec[2], value }
+		end
+	end
+	out.cu = clean(plain(fields.CU, 200), 200)
+	out.co = clean(plain(fields.CO, 200), 200)
+	local parts = {}
+	local description = plain(fields.DE, ns.LIMITS.about)
+	if description then
+		parts[#parts + 1] = description
+	end
+	local history = plain(fields.HI, ns.LIMITS.about)
+	if history then
+		parts[#parts + 1] = "History\n" .. history
+	end
+	if #parts > 0 then
+		out.a = ns.Clip(table.concat(parts, "\n\n"), ns.LIMITS.about)
+	end
+	if not out.t and not out.a and not out.cu and not out.co and #out.f == 0 then
+		return nil
+	end
+	return out
+end
+
+-- A profile from Persona's own fields.
+local OWN_FIELDS = { { "race", "Race" }, { "class", "Class" }, { "age", "Age" } }
+
+local function ownProfileSummary(profile, bio)
+	local out = { f = {} }
+	if type(profile) == "table" then
+		out.t = clean(profile.title, ns.LIMITS.field)
+		out.cu = clean(profile.currently, 200)
+		for _, spec in ipairs(OWN_FIELDS) do
+			local value = clean(profile[spec[1]], ns.LIMITS.field)
+			if value then
+				out.f[#out.f + 1] = { spec[2], value }
+			end
+		end
+	end
+	out.a = plain(bio, ns.LIMITS.about)
+	if not out.t and not out.a and not out.cu and #out.f == 0 then
+		return nil
+	end
+	return out
+end
+
 local function trpData(path)
 	local api = TRP3_API
 	if not api or not api.profile or not api.profile.getData then
@@ -414,13 +591,19 @@ function Chars.ProfileByName(name)
 	end
 	for _, char in pairs(ns.account.chars) do
 		if char.name == name then
-			local about = plain(char.bio, ns.LIMITS.about)
-			return about and { f = {}, a = about } or nil
+			return ownProfileSummary(char.profile, char.bio)
 		end
 	end
 	local default = Chars.DefaultIdentity()
 	if default.name == name then
-		return trpProfileSummary(trpProfile(), trpData("player/about"), trpData("player/character"))
+		local source = Chars.Source()
+		if source == "trp" then
+			return trpProfileSummary(trpProfile(), trpData("player/about"), trpData("player/character"))
+		elseif source == "msp" then
+			return mspProfileSummary(mspFields())
+		end
+		local own = Chars.Self()
+		return own and ownProfileSummary(own.profile, own.bio) or nil
 	end
 	local profiles = trpProfiles()
 	if profiles then

@@ -298,6 +298,7 @@ local function initDB()
 	local account = PersonaDB
 	account.chars = account.chars or {}
 	account.portraits = account.portraits or {}
+	account.selves = account.selves or {}
 	account.settings = account.settings or {}
 	local settings = account.settings
 	if settings.sound == nil then settings.sound = true end
