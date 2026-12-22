@@ -97,7 +97,9 @@ messages.
   whether they use it; turn the badge off in the options to stop that.
 - **No image uploads.** Addons cannot transfer files, so portraits are chosen from
   art already in the game.
-- **Cross-faction scenes are untested.**
+- **Cross-faction scenes** work between Battle.net friends. Between players of
+  opposite factions who are not friends, they have not been tested and the game
+  may not allow it.
 
 ## Roadmap
 
