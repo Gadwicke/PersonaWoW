@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 beta 1 (2026-12-22)
 
 - **Retail.** The same addon now loads on the Retail client as well as Forever.
 - **MyRolePlay and XRP.** Your name, colour, icon and character card are read
