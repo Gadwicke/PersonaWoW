@@ -1,7 +1,12 @@
 package-as: Persona
 
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
 ignore:
   - README.md
+  - ROADMAP.md
   - logo.svg
   - logo.png
   - tests

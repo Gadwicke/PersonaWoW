@@ -83,6 +83,11 @@ They need Persona installed to receive the invitation.
   that is already in the game.
 - **Cross-faction scenes are untested.**
 
+## What's next
+
+See [ROADMAP.md](ROADMAP.md) for planned features and [CHANGELOG.md](CHANGELOG.md) for
+what has shipped.
+
 ## Credits and licences
 
 Persona is released under the MIT licence (see `LICENSE`).
