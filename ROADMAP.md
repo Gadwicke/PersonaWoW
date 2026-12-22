@@ -9,6 +9,9 @@ move as testing and feedback come in.
   when it meets a newer one, before any new kinds of messages are added.
 - **Retail build.** Forever runs a modified retail client, so the same addon should
   serve both.
+- **Other profile addons.** Read your identity and character card from MyRolePlay
+  and XRP as well as Total RP 3. They share a common profile format, so one reader
+  should cover them and any other addon that uses it.
 - **Invite safety.** Respect the game's ignore list, and add an option to accept
   invitations only from friends and guild members.
 - **In-game verification.** Work through everything that has so far only been

@@ -96,8 +96,9 @@ messages.
 
 ## Roadmap
 
-- **Next:** a Retail build, safer invitations (ignore list, friends-and-guild-only
-  option), and rules so different versions of Persona work together.
+- **Next:** a Retail build, support for MyRolePlay and XRP profiles, safer
+  invitations (ignore list, friends-and-guild-only option), and rules so different
+  versions of Persona work together.
 - **Then:** invite from right-click menus, a one-click link for people who don't
   have the addon yet, and spinoff scenes that carry the same members forward.
 - **After that:** circles for guilds and communities, with events, signups,
