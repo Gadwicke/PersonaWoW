@@ -1,65 +1,66 @@
 # Persona
 
-Private, invite-only roleplay scenes for World of Warcraft: Forever. Write long-form
-roleplay together from anywhere in the world, post as any character, keep
-in-character and out-of-character chat apart, and share one synced story record.
+**Write long-form roleplay together, from anywhere in the world.**
 
-Persona does not post to `/say` or `/emote`. Everything is exchanged quietly between
-members who have the addon, so a scene works whether you are standing together or on
-opposite continents.
+Persona gives your roleplay a room of its own: private, invite-only scenes where
+everyone writes into one shared story. Nothing is posted to `/say` or `/emote`, so
+there is no range limit, no chat noise, and no splitting a paragraph into five
+messages.
 
-**Status:** early (0.1.0). It is in active testing and not every feature has been
-exercised in the live client yet. Expect rough edges.
+**For World of Warcraft: Forever (1.60.1) · Version 0.1 · Early release, in active testing**
+
+## Why Persona?
+
+- **Distance doesn't matter.** Scene members can be in different zones or on
+  different continents. No party, raid or guild is needed.
+- **The story is kept.** Every member holds the full record. If you were offline,
+  you catch up from whoever is online when you return.
+- **Room to write.** Posts can be up to 6,000 characters, with narration set apart
+  from dialogue.
+- **In character stays in character.** Out-of-character chat has its own panel
+  beside the story, not in the middle of it.
+
+## Getting started
+
+1. Type `/persona` to open the window.
+2. Create a scene and give it a title.
+3. Invite your writing partners by character name. They need Persona too.
+4. Choose who you are writing as, and post.
 
 ## Features
 
 **Scenes**
-- Invite-only rooms. Members can be anywhere; no party, raid or guild needed.
-- Every member keeps the full record. Anyone who was offline catches up from
-  whoever is online when they return.
-- Rename, describe, archive, leave, or remove members.
+- Invite-only rooms that sync between members wherever they are.
+- Rename, describe, archive or leave a scene; remove members.
+- An advisory turn order, typing indicators and delivery ticks.
 
 **Writing**
-- Two streams per scene: the in-character story, and an out-of-character side panel
-  with its own draft, unread marker and typing indicator.
-- `*Narration*` is set in italics on its own lines, apart from dialogue. A post of
+- Two streams per scene: the in-character story and an out-of-character side
+  panel, each with its own draft and unread marker.
+- `*Narration*` appears in italics on its own lines, apart from dialogue. A post of
   `***` becomes a scene break.
-- Bold, italic, strikethrough and code formatting, with a toolbar.
-- Posts up to 6,000 characters. Edit or delete your own posts; change which
-  character a post belongs to.
-- Advisory turn order, typing indicators, delivery ticks, word counts.
+- Bold, italic, strikethrough and code formatting from a toolbar.
+- Edit or delete your own posts, or change which character a post belongs to.
 - Export the story as plain text or HTML.
 
 **Characters**
-- Your default identity follows your Total RP 3 profile (name, colour, icon), or
-  your WoW character if you don't use Total RP 3.
-- Post as your other Total RP 3 profiles, or create extra characters and NPCs that
-  are shared across your account.
-- Portraits: an icon, a piece of game art, a live face render for people in your
-  group, or the stock race portrait.
-- Character cards show the author's Total RP 3 summary (title, race, age, "currently",
-  about text and so on), fetched from them when you open the card. The viewer does
-  not need Total RP 3.
+- Your default identity follows your Total RP 3 profile, or your WoW character if
+  you don't use Total RP 3.
+- Post as your other Total RP 3 profiles, or create extra characters and NPCs
+  shared across your account.
+- Portraits from an icon, a piece of game art, a live face render for people in
+  your group, or the stock race portrait.
+- Character cards show the author's Total RP 3 summary: title, race, age,
+  "currently", about text and more.
 
 **Interface**
-- Resizable window with collapsible scene and member lists, down to a narrow
-  column that sits at the edge of the screen.
+- A resizable window with collapsible scene and member lists, down to a narrow
+  column that sits at the edge of your screen.
 - A minified strip and pop-up notifications, both movable in Edit Mode.
-- Themes that match the game's own frames (Forever, Classic, Modern) and popular
-  UI packs (ElvUI, EllesmereUI, GW2 UI and others).
-- Choose fonts for the story, narration and interface. LibSharedMedia fonts are
-  offered when installed.
-- An optional tooltip badge shows which players also use Persona.
+- Themes that match the game's own frames and popular UI packs.
+- Your choice of fonts for the story, narration and interface.
 
-## Installing
-
-Copy this folder into `World of Warcraft/_forever_/Interface/AddOns/` and make sure
-it is named `Persona` (not `PersonaWoW`), then restart the game. A full restart is
-needed the first time so the bundled italic font is picked up.
-
-Optional, detected automatically: Total RP 3, LibSharedMedia-3.0, ElvUI.
-
-## Using
+## Commands
 
 | Command | What it does |
 |---|---|
@@ -68,25 +69,55 @@ Optional, detected automatically: Total RP 3, LibSharedMedia-3.0, ElvUI.
 | `/persona mini` | Switch to the minified strip |
 | `/persona edit` | Move the strip and pop-up in Edit Mode |
 | `/persona font <10-22>` | Story text size |
-| `/persona sound`, `/persona toast` | Toggle notification sound and pop-ups |
-| `/persona debug` | Print layout details, for bug reports |
+| `/persona sound` | Turn the notification sound on or off |
+| `/persona toast` | Turn pop-up notifications on or off |
+| `/persona debug` | Print layout details for a bug report |
 
-To start: open the window, create a scene, and invite someone by character name.
-They need Persona installed to receive the invitation.
+## Works with
 
-## Limits worth knowing
+- **Total RP 3.** Persona reads your profiles for names, colours, icons and
+  character cards. It does not replace Total RP 3, and your writing partners do
+  not need it to see your card.
+- **ElvUI, EllesmereUI, GW2 UI.** Matching themes; the ElvUI theme follows your
+  ElvUI colours.
+- **LibSharedMedia.** Any fonts it provides are offered in the font pickers.
 
-- **Everyone in a scene needs the addon.** People without it see nothing.
-- **No server.** Posts travel directly between members, so a post you write while
-  nobody else is online is delivered the next time you are online together.
-- **No image uploads.** Addons cannot transfer files. Portraits are chosen from art
-  that is already in the game.
+## Good to know
+
+- **Everyone in a scene needs Persona.** People without it see nothing.
+- **There is no server.** Posts travel directly between members. A post written
+  while nobody else is online is delivered the next time you are online together.
+- **What is sent, and to whom.** Scene content goes only to that scene's members.
+  With the tooltip badge on, Persona also quietly asks players you mouse over
+  whether they use it; turn the badge off in the options to stop that.
+- **No image uploads.** Addons cannot transfer files, so portraits are chosen from
+  art already in the game.
 - **Cross-faction scenes are untested.**
 
-## What's next
+## Roadmap
 
-See [ROADMAP.md](ROADMAP.md) for planned features and [CHANGELOG.md](CHANGELOG.md) for
-what has shipped.
+- **Next:** a Retail build, safer invitations (ignore list, friends-and-guild-only
+  option), and rules so different versions of Persona work together.
+- **Then:** invite from right-click menus, a one-click link for people who don't
+  have the addon yet, and spinoff scenes that carry the same members forward.
+- **After that:** circles for guilds and communities, with events, signups,
+  calendar entries and group invites.
+
+The full plan is in [ROADMAP.md](ROADMAP.md); what has shipped is in
+[CHANGELOG.md](CHANGELOG.md).
+
+## Installing by hand
+
+Most people should install through an addon manager. To install from a download,
+put the folder in `World of Warcraft/_forever_/Interface/AddOns/` and make sure it
+is named `Persona`, then restart the game. A full restart is needed the first time
+so the bundled italic font is picked up.
+
+## Feedback
+
+Bug reports and ideas are welcome on the
+[issue tracker](https://github.com/Gadwicke/PersonaWoW/issues). When reporting a
+layout problem, include the output of `/persona debug`.
 
 ## Credits and licences
 
