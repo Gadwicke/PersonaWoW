@@ -5,8 +5,11 @@ move as testing and feedback come in.
 
 ## 0.2: Foundations
 
+Built and waiting on in-game testing before release.
+
 - **Compatibility between versions.** Settle what an older copy of the addon does
-  when it meets a newer one, before any new kinds of messages are added.
+  when it meets a newer one, before any new kinds of messages are added. The
+  rules are written down in [PROTOCOL.md](PROTOCOL.md).
 - **Retail build.** Forever runs a modified retail client, so the same addon should
   serve both.
 - **Other profile addons.** Read your identity and character card from MyRolePlay
@@ -68,4 +71,4 @@ Whatever is added should be easy to carry elsewhere later.
 - **Plain data.** Stored records hold text, numbers and timestamps; nothing that
   only means something inside the game client.
 - **A documented format.** The saved-data layout is written down alongside the
-  compatibility rules.
+  compatibility rules, in [PROTOCOL.md](PROTOCOL.md).

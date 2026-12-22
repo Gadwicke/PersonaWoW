@@ -7,7 +7,7 @@ everyone writes into one shared story. Nothing is posted to `/say` or `/emote`, 
 there is no range limit, no chat noise, and no splitting a paragraph into five
 messages.
 
-**For World of Warcraft: Forever (1.60.1) · Version 0.1 · Early release, in active testing**
+**For World of Warcraft: Forever (1.60.1) and Retail · Early release, in active testing**
 
 ## Why Persona?
 
@@ -44,13 +44,15 @@ messages.
 - Export the story as plain text or HTML.
 
 **Characters**
-- Your default identity follows your Total RP 3 profile, or your WoW character if
-  you don't use Total RP 3.
+- Your identity follows your roleplay profile if you have one: Total RP 3,
+  MyRolePlay, XRP or any addon that shares profiles the same way.
+- No profile addon? Persona has a simple profile of its own: name, colour,
+  portrait, title, race, class, age, "currently" and an About text.
 - Post as your other Total RP 3 profiles, or create extra characters and NPCs
   shared across your account.
 - Portraits from an icon, a piece of game art, a live face render for people in
   your group, or the stock race portrait.
-- Character cards show the author's Total RP 3 summary: title, race, age,
+- Character cards show the author's profile summary: title, race, age,
   "currently", about text and more.
 
 **Interface**
@@ -75,9 +77,9 @@ messages.
 
 ## Works with
 
-- **Total RP 3.** Persona reads your profiles for names, colours, icons and
-  character cards. It does not replace Total RP 3, and your writing partners do
-  not need it to see your card.
+- **Total RP 3, MyRolePlay, XRP.** Persona reads your profile for your name,
+  colour, icon and character card. It does not replace your profile addon, and
+  your writing partners do not need one to see your card.
 - **ElvUI, EllesmereUI, GW2 UI.** Matching themes; the ElvUI theme follows your
   ElvUI colours.
 - **LibSharedMedia.** Any fonts it provides are offered in the font pickers.
@@ -87,6 +89,9 @@ messages.
 - **Everyone in a scene needs Persona.** People without it see nothing.
 - **There is no server.** Posts travel directly between members. A post written
   while nobody else is online is delivered the next time you are online together.
+- **Who can invite you.** Players on your ignore list never can. An option limits
+  invitations to friends, guild members, your group and people you already write
+  with.
 - **What is sent, and to whom.** Scene content goes only to that scene's members.
   With the tooltip badge on, Persona also quietly asks players you mouse over
   whether they use it; turn the badge off in the options to stop that.
@@ -96,22 +101,19 @@ messages.
 
 ## Roadmap
 
-- **Next:** a Retail build, support for MyRolePlay and XRP profiles, a simple
-  built-in profile for people who use neither, safer
-  invitations (ignore list, friends-and-guild-only option), and rules so different
-  versions of Persona work together.
-- **Then:** invite from right-click menus, a one-click link for people who don't
+- **Next:** invite from right-click menus, a one-click link for people who don't
   have the addon yet, and spinoff scenes that carry the same members forward.
-- **After that:** circles for guilds and communities, with events, signups,
+- **Then:** circles for guilds and communities, with events, signups,
   calendar entries and group invites.
 
 The full plan is in [ROADMAP.md](ROADMAP.md); what has shipped is in
-[CHANGELOG.md](CHANGELOG.md).
+[CHANGELOG.md](CHANGELOG.md). How copies of Persona talk to each other, and what
+they store, is described in [PROTOCOL.md](PROTOCOL.md).
 
 ## Installing by hand
 
 Most people should install through an addon manager. To install from a download,
-put the folder in `World of Warcraft/_forever_/Interface/AddOns/` and make sure it
+put the folder in `World of Warcraft/_forever_/Interface/AddOns/` (or `_retail_`) and make sure it
 is named `Persona`, then restart the game. A full restart is needed the first time
 so the bundled italic font is picked up.
 

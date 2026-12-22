@@ -215,7 +215,7 @@ handlers.hi = function(sender, t)
 				end
 			elseif state == "inv" and not theirInvites[id] and allow("inv:" .. id .. sender, 120) then
 				-- The invitation never reached them (they were offline).
-				Comm.Send(sender, { k = "inv", s = Store.Meta(scene) }, "NORMAL")
+				Comm.Send(sender, { k = "inv", s = Store.Meta(scene), v = ns.PROTO, mv = ns.PROTO_MIN }, "NORMAL")
 			end
 		end
 	end

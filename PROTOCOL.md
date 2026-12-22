@@ -1,0 +1,151 @@
+# Protocol and saved data
+
+How copies of Persona talk to each other, what they store, and the rules that
+keep different versions working together. This is a reference for contributors
+and for anyone writing a tool that reads Persona's data.
+
+Current protocol version: **2**. Oldest version still accepted: **1**.
+
+## Compatibility rules
+
+These are promises later versions must keep.
+
+1. **Unknown packet kinds are ignored.** A new kind of packet can be added at any
+   time; older copies drop it silently.
+2. **Unknown fields in a known packet are ignored.** New optional fields can be
+   added to existing packets.
+3. **Extra fields are carried, not dropped.** A message and a scene's details may
+   each hold a table `z` of fields the receiving version does not understand. It
+   is stored, and passed on unchanged whenever that message or scene is sent to
+   someone else. A newer version puts anything it adds to a message or scene in
+   `z`, so an older member relaying history does not strip it. (Version 1 did not
+   do this; that is the difference between versions 1 and 2.)
+4. **A change to a message raises its revision.** Copies compare messages by id
+   and revision only, so anything that alters a message, including its `z`, must
+   raise `r`. A change to a scene's details must raise its stamp `mt`.
+5. **Each side states what it speaks.** `hi`, `inv`, `who` and `iam` carry `v`
+   (the sender's protocol version) and `mv` (the oldest version it accepts). If
+   either side's version is below the other's minimum, nothing from that player
+   is applied, both players are told once, and no scenes are shared until the
+   older copy updates.
+6. **Breaking changes raise the minimum.** A change that cannot follow rules 1
+   to 4 raises both `v` and `mv`. This should be rare.
+
+`z` limits: at most 24 keys; keys are short strings of letters, digits and `_`,
+or small whole numbers; values are strings (up to 512 bytes), numbers, booleans,
+or one nested table of the same; about 2 KB in total. Anything else is refused.
+
+## Transport
+
+- Hidden addon whispers (`C_ChatInfo.SendAddonMessage`, type `WHISPER`) under the
+  prefix `PersonaRP`, queued through ChatThrottleLib.
+- A packet is a table, serialised by `Codec.lua` (strings, numbers, booleans and
+  nested tables; nothing is ever evaluated). Packets over about 160 bytes are
+  compressed with LibDeflate when that makes them smaller.
+- A packet is split into parts of up to 252 bytes. Each part starts with a
+  control byte (first, middle or last) and a two-character stream id.
+- Every packet has a kind, `k`.
+
+## Identities
+
+A player is identified by character name: `Name-Realm` on most clients, or
+`Given Family` on clients with regional unique names (Forever). Scenes, messages
+and characters each have their own random id and never depend on a player's name
+for identity, only for authorship and membership.
+
+Stamps are milliseconds on the server clock.
+
+## Packets
+
+| Kind | Purpose | Main fields |
+|---|---|---|
+| `hi` | Presence and a summary of shared scenes | `v`, `mv`, `av` (addon version), `q` (reply wanted), `sc` (scene id to `{ h, m, c }`: message hash, details hash, current character), `pi` (pending invitation ids) |
+| `bye` | Going offline | |
+| `inv` | Invitation to a scene | `s` (scene details), `v`, `mv` |
+| `dec` | Invitation declined | `s` (scene id) |
+| `meta` | Scene details and membership | `s` (scene details) |
+| `msg` | A message, new or revised | `s` (scene id), `m` (message), `b` (sent as part of catching up) |
+| `ack` | A message arrived | `s`, `i` (message id), `r` (revision) |
+| `dig` | Per-day hashes, to find where two copies differ | `s`, `b` (day to hash) |
+| `ivl` | What one side holds for a day | `s`, `d` (day), `i` (message id to revision) |
+| `want` | Request for specific messages | `s`, `i` (list of ids) |
+| `typ` | Typing notice | `s`, `m` (`ic` or `ooc`) |
+| `pres` | Which character a member is writing as | `s`, `c` (character or `false`) |
+| `pq` | Request for a character's profile | `s`, `n` (character name) |
+| `pf` | A character's profile | `s`, `n`, `p` (profile or `false`) |
+| `who` | "Do you use Persona?" (tooltip badge) | `v`, `mv` |
+| `iam` | Answer to `who` | `v`, `mv` |
+
+Packets about a scene are only acted on when both players are current members of
+it, apart from invitations.
+
+## Records
+
+**Scene details** (`s` in `inv` and `meta`)
+
+| Field | Meaning |
+|---|---|
+| `id` | Scene id |
+| `ti`, `de` | Title and description |
+| `ow` | Owner |
+| `cr`, `mt` | Created stamp; stamp of the last change to the details |
+| `ar` | Archived |
+| `mb` | Members: name to `{ s, t, j }` (state `in`, `inv` or `out`; stamp of that state; stamp of joining) |
+| `z` | Extra fields (rule 3) |
+
+For the details as a whole, and for each member entry, the later stamp wins.
+
+**Message** (`m` in `msg`)
+
+| Field | Meaning |
+|---|---|
+| `id` | Message id, chosen once by the author |
+| `m` | Stream: `ic` or `ooc` |
+| `a` | Author |
+| `t` | Created stamp |
+| `r`, `e` | Revision (0 when new); stamp of the last edit |
+| `x` | Text |
+| `d` | Deleted (the text is dropped and the record kept so the deletion spreads) |
+| `cn`, `cc`, `ci` | Character name, colour (six hex digits) and portrait, as they were when written |
+| `cr`, `cs`, `cu` | Author's race and sex, and whether the character is the author's own WoW character (for drawing a portrait) |
+| `z` | Extra fields (rule 3) |
+
+The higher revision wins; only the author creates revisions. Id, stream, author
+and created stamp never change.
+
+A portrait is an icon file id, a texture path, or a path followed by `#WxH`
+giving the image's size so a square can be cut from it.
+
+**Character** (`c` in `hi` and `pres`): `n` name, `c` colour, `i` portrait,
+`b` short about text.
+
+**Profile** (`p` in `pf`): `t` title, `f` list of `{ label, value }` pairs,
+`cu` currently, `co` out-of-character note, `a` about text. All plain text.
+
+## Saved data
+
+Two saved variables, both plain tables of text, numbers and booleans.
+
+**`PersonaDB`** (shared by the account)
+
+| Key | Contents |
+|---|---|
+| `chars` | Extra characters and NPCs: id to `{ id, name, color, icon, bio, npc, profile }` |
+| `selves` | Persona's own profile for each WoW character: `char:<name>` to `{ name, color, bio, profile }` |
+| `portraits` | Portraits chosen for identities owned by a profile addon |
+| `settings` | Options |
+
+`profile` is `{ title, race, class, age, currently }`.
+
+**`PersonaCharDB`** (per WoW character)
+
+| Key | Contents |
+|---|---|
+| `scenes` | Scene id to the scene: the details above under longer names (`title`, `desc`, `owner`, `created`, `metaTs`, `archived`, `members`, `extra`), `msgs` (message id to message, as above), `read` and `myChar` |
+| `invites` | Pending invitations |
+| `declined` | Invitations turned down |
+| `drafts` | Unsent text per scene and stream |
+| `ui` | Window position and layout |
+| `identity` | The name these records were saved under |
+
+Delivery flags on a message (`ok`, `fail`) are local and never sent.

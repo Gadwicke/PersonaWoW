@@ -95,6 +95,10 @@ end
 
 -- Joins the two values a unit-name function returns into one identity.
 local function compose(first, second)
+	-- Some clients hide unit names from addons in certain situations.
+	if issecretvalue and (issecretvalue(first) or issecretvalue(second)) then
+		return nil
+	end
 	if type(first) ~= "string" or first == "" then
 		return nil
 	end
