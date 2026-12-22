@@ -206,6 +206,7 @@ function Store.Meta(scene)
 		mt = scene.metaTs,
 		ar = scene.archived and true or false,
 		mb = members,
+		z = scene.extra,
 	}
 end
 
@@ -218,6 +219,62 @@ local function isName(value)
 end
 
 local STATES = { ["in"] = true, inv = true, out = true }
+
+-- Extra fields. A message or a scene's details may carry a table `z` of
+-- fields this version does not know. It is kept and passed on unchanged so
+-- that members on a newer version do not lose what they added when an older
+-- copy relays it. Only plain values are allowed, one level of nesting, and a
+-- modest size.
+local function plainValue(value)
+	local kind = type(value)
+	if kind == "boolean" then
+		return true, 1
+	elseif kind == "number" then
+		return value == value and value > -1e15 and value < 1e15, 8
+	elseif kind == "string" then
+		return #value <= 512 and not value:find("%z"), #value
+	end
+	return false, 0
+end
+
+local function plainKey(key)
+	return (type(key) == "string" and #key >= 1 and #key <= 16 and key:match("^[%w_]+$") ~= nil)
+		or (type(key) == "number" and key >= 1 and key <= 64 and key == floor(key))
+end
+
+function Store.CleanExtras(z)
+	if type(z) ~= "table" then
+		return nil
+	end
+	local out, size, count = {}, 0, 0
+	for key, value in pairs(z) do
+		if not plainKey(key) then return nil end
+		count = count + 1
+		if count > 24 then return nil end
+		if type(value) == "table" then
+			local inner, innerCount = {}, 0
+			for k, v in pairs(value) do
+				local ok, bytes = plainValue(v)
+				if not plainKey(k) or not ok then return nil end
+				innerCount = innerCount + 1
+				if innerCount > 24 then return nil end
+				inner[k] = v
+				size = size + bytes + 4
+			end
+			out[key] = inner
+		else
+			local ok, bytes = plainValue(value)
+			if not ok then return nil end
+			out[key] = value
+			size = size + bytes + 4
+		end
+		if size > 2048 then return nil end
+	end
+	if count == 0 then
+		return nil
+	end
+	return out
+end
 
 -- Returns a sanitised copy of received scene details, or nil if malformed.
 function Store.CleanMeta(w)
@@ -244,6 +301,7 @@ function Store.CleanMeta(w)
 		mt = w.mt,
 		ar = w.ar and true or false,
 		mb = members,
+		z = Store.CleanExtras(w.z),
 	}
 end
 
@@ -256,6 +314,7 @@ function Store.CreateFromMeta(meta)
 		created = meta.cr,
 		metaTs = meta.mt,
 		archived = meta.ar,
+		extra = meta.z,
 		members = meta.mb,
 		msgs = {},
 		read = { ic = 0, ooc = 0 },
@@ -270,6 +329,7 @@ function Store.MergeMeta(scene, meta)
 	if meta.mt > scene.metaTs then
 		scene.title, scene.desc, scene.archived, scene.metaTs = meta.ti, meta.de, meta.ar, meta.mt
 		scene.owner = meta.ow
+		scene.extra = meta.z
 		changed = true
 	end
 	for full, entry in pairs(meta.mb) do
@@ -305,7 +365,7 @@ function Store.Wire(msg)
 	return {
 		id = msg.id, m = msg.m, a = msg.a, t = msg.t, r = msg.r, e = msg.e,
 		x = msg.x, d = msg.d, cn = msg.cn, cc = msg.cc, ci = msg.ci,
-		cr = msg.cr, cs = msg.cs, cu = msg.cu,
+		cr = msg.cr, cs = msg.cs, cu = msg.cu, z = msg.z,
 	}
 end
 
@@ -341,6 +401,7 @@ function Store.CleanMessage(w)
 	if type(rev) ~= "number" or rev < 0 or rev > 1e6 or rev ~= floor(rev) then return nil end
 	if w.e ~= nil and not isStamp(w.e) then return nil end
 	local msg = { id = w.id, m = w.m, a = w.a, t = floor(w.t), r = rev, e = w.e }
+	msg.z = Store.CleanExtras(w.z)
 	if w.d then
 		msg.d = true
 		return msg
@@ -397,6 +458,7 @@ function Store.Merge(scene, incoming)
 	current.d = incoming.d
 	current.cn, current.cc, current.ci = incoming.cn, incoming.cc, incoming.ci
 	current.cr, current.cs, current.cu = incoming.cr, incoming.cs, incoming.cu
+	current.z = incoming.z
 	current.ok, current.fail = nil, nil
 
 	local newHash = itemHash(current)

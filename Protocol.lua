@@ -146,7 +146,7 @@ local function buildHi(to, wantReply, light)
 	for id in pairs(ns.db.invites) do
 		invites[#invites + 1] = id
 	end
-	return { k = "hi", v = ns.PROTO, q = wantReply and true or nil, sc = scenes, pi = invites }
+	return { k = "hi", v = ns.PROTO, mv = ns.PROTO_MIN, av = ns.VERSION, q = wantReply and true or nil, sc = scenes, pi = invites }
 end
 
 function P.Hello(to, wantReply, light)
@@ -306,7 +306,7 @@ function P.Invite(scene, full)
 	end
 	Store.SetMember(scene, full, "inv")
 	broadcastMeta(scene, false)
-	Comm.Send(full, { k = "inv", s = Store.Meta(scene) }, "NORMAL")
+	Comm.Send(full, { k = "inv", s = Store.Meta(scene), v = ns.PROTO, mv = ns.PROTO_MIN }, "NORMAL")
 	P.Hello(full, true) -- their reply tells us they are online, and their exact name
 	peer(full).probe = GetTime()
 	limits["inv:" .. scene.id .. full] = GetTime()
@@ -1020,16 +1020,71 @@ end
 -- Everyone seen using Persona this session: id -> { v = protocol version }.
 local users = {}
 
-local function noteUser(id, version)
+local function noteUser(id, version, minimum)
 	local known = users[id]
 	if not known then
 		known = {}
 		users[id] = known
-		known.v = version
+		known.v, known.mv = version, minimum
 		ns:Fire("USER", id)
 	elseif version then
-		known.v = version
+		known.v, known.mv = version, minimum or known.mv
 	end
+end
+
+-- Whether scenes can be shared with this player's copy of the addon. Each
+-- side says which version it speaks and the oldest it still accepts; either
+-- side may refuse. Unknown is treated as compatible.
+function P.Compatible(id)
+	local known = users[id]
+	if not known or not known.v then
+		return true
+	end
+	if known.v < ns.PROTO_MIN then
+		return false, "old"
+	end
+	if known.mv and ns.PROTO < known.mv then
+		return false, "new"
+	end
+	return true
+end
+
+local warned = {}
+local function warnIncompatible(id, reason)
+	if warned[id] then
+		return
+	end
+	warned[id] = true
+	if reason == "new" then
+		ns.Print(ns.Short(id) .. " uses a newer version of Persona that this one cannot share scenes with. Update Persona to write with them.")
+	else
+		ns.Print(ns.Short(id) .. " uses an older version of Persona that this one cannot share scenes with. They need to update.")
+	end
+	ns:Fire("INCOMPATIBLE", id, reason)
+end
+
+-- Tells the player once per session when a scene partner has a newer release.
+local updateNoticed = false
+local function noteRelease(sender, version)
+	if updateNoticed or ns.VERSION == "dev" or type(version) ~= "string" then
+		return
+	end
+	if not version:match("^v?%d+%.%d+[%w%.%-]*$") or not ns.IsNewer(version, ns.VERSION) then
+		return
+	end
+	local shared = false
+	for _, scene in pairs(Store.Scenes()) do
+		if Store.BothIn(scene, sender) then
+			shared = true
+			break
+		end
+	end
+	if not shared then
+		return -- only believe people you already write with
+	end
+	updateNoticed = true
+	ns.Print("A newer version of Persona is available (" .. version .. "; you have " .. ns.VERSION .. ").")
+	ns:Fire("UPDATE_AVAILABLE", version)
 end
 
 function P.User(id)
@@ -1049,19 +1104,33 @@ function P.Probe(id)
 		return false
 	end
 	limits["who:" .. id] = now
-	Comm.Send(id, { k = "who", v = ns.PROTO }, "BULK")
+	Comm.Send(id, { k = "who", v = ns.PROTO, mv = ns.PROTO_MIN }, "BULK")
 	return true
 end
 
 ns:On("PACKET", function(sender, packet)
-	noteUser(sender, (packet.k == "hi" or packet.k == "who" or packet.k == "iam") and tonumber(packet.v) or nil)
+	local announces = packet.k == "hi" or packet.k == "who" or packet.k == "iam" or packet.k == "inv"
+	noteUser(sender, announces and tonumber(packet.v) or nil, announces and tonumber(packet.mv) or nil)
 	if packet.k == "who" then
 		if ns.settings.badge and allow("iam:" .. sender, 30) then
-			Comm.Send(sender, { k = "iam", v = ns.PROTO }, "BULK")
+			Comm.Send(sender, { k = "iam", v = ns.PROTO, mv = ns.PROTO_MIN }, "BULK")
 		end
 		return
 	elseif packet.k == "iam" then
 		return
+	end
+	local compatible, reason = P.Compatible(sender)
+	if not compatible then
+		-- Nothing of theirs is applied; they are told our version in return
+		-- so their side can say the same.
+		warnIncompatible(sender, reason)
+		if packet.k == "hi" and packet.q and allow("hi:" .. sender, 30) then
+			Comm.Send(sender, { k = "hi", v = ns.PROTO, mv = ns.PROTO_MIN, av = ns.VERSION }, "NORMAL")
+		end
+		return
+	end
+	if packet.k == "hi" then
+		noteRelease(sender, packet.av)
 	end
 	if packet.k ~= "bye" then
 		setOnline(sender)

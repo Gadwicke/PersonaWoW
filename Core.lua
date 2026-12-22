@@ -4,8 +4,24 @@
 local ADDON, ns = ...
 _G.Persona = ns
 
-ns.VERSION = "0.1.0"
-ns.PROTO = 1
+-- The addon's version comes from the TOC; a copy that was not packaged for
+-- release still carries the packager's placeholder and counts as "dev".
+do
+	local read = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+	local version = read and read(ADDON, "Version")
+	if type(version) ~= "string" or version == "" or version:find("@", 1, true) then
+		version = "dev"
+	end
+	ns.VERSION = version
+end
+
+-- Protocol versions (see PROTOCOL.md).
+--   PROTO:     what this copy speaks.
+--   PROTO_MIN: the oldest version it can still share scenes with.
+-- Version 2 added the rule that unknown extra fields on messages and scene
+-- details are kept and passed on, so later versions can add to them.
+ns.PROTO = 2
+ns.PROTO_MIN = 1
 ns.PREFIX = "PersonaRP"
 
 ns.LIMITS = {
@@ -200,6 +216,31 @@ end
 -- ---------------------------------------------------------------------------
 -- Ids and timestamps
 -- ---------------------------------------------------------------------------
+
+-- Splits "v1.2.3-beta1" into its numbers. Returns nil for anything else.
+local function versionParts(version)
+	if type(version) ~= "string" or #version > 24 then
+		return nil
+	end
+	local major, minor, patch = version:match("^v?(%d+)%.(%d+)%.?(%d*)")
+	if not major then
+		return nil
+	end
+	return tonumber(major), tonumber(minor), tonumber(patch) or 0
+end
+
+-- True if version `a` is newer than version `b`. Pre-release suffixes are
+-- ignored; unreadable versions are never newer.
+function ns.IsNewer(a, b)
+	local a1, a2, a3 = versionParts(a)
+	local b1, b2, b3 = versionParts(b)
+	if not a1 or not b1 then
+		return false
+	end
+	if a1 ~= b1 then return a1 > b1 end
+	if a2 ~= b2 then return a2 > b2 end
+	return a3 > b3
+end
 
 local ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
