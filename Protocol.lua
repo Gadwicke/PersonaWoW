@@ -331,6 +331,11 @@ local function offerInvite(sender, meta)
 	if declined and declined >= mine.t then
 		return
 	end
+	-- Ignored players, and strangers when only known people may invite, get
+	-- no answer at all: nothing tells them the invitation was held back.
+	if not ns.Social.AllowsInvite(sender) then
+		return
+	end
 	local isNew = ns.db.invites[meta.id] == nil
 	ns.db.invites[meta.id] = { meta = meta, from = sender, at = GetServerTime() }
 	if isNew then
@@ -1112,7 +1117,7 @@ ns:On("PACKET", function(sender, packet)
 	local announces = packet.k == "hi" or packet.k == "who" or packet.k == "iam" or packet.k == "inv"
 	noteUser(sender, announces and tonumber(packet.v) or nil, announces and tonumber(packet.mv) or nil)
 	if packet.k == "who" then
-		if ns.settings.badge and allow("iam:" .. sender, 30) then
+		if ns.settings.badge and not ns.Social.IsIgnored(sender) and allow("iam:" .. sender, 30) then
 			Comm.Send(sender, { k = "iam", v = ns.PROTO, mv = ns.PROTO_MIN }, "BULK")
 		end
 		return

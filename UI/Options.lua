@@ -1,4 +1,4 @@
--- Options: theme, fonts, text size, background opacity and the tooltip badge.
+-- Options: theme, fonts, text size, background opacity, invitations and the tooltip badge.
 
 local _, ns = ...
 local UI, F = ns.UI, ns.Format
@@ -216,6 +216,13 @@ local function build()
 	options.fontNote:SetWordWrap(true)
 	y = y + 30
 
+	heading("INVITATIONS")
+	toggle("knownOnly", "Only from people I know",
+		"When on, scene invitations are shown only if they come from a friend, a Battle.net friend, a guild member, someone in your group, or someone you already share a scene with. Invitations from players on your ignore list are never shown, whatever this is set to.",
+		function()
+			ns.Social.Forget()
+		end)
+
 	heading("TOOLTIPS")
 	toggle("badge", "Persona badge on player tooltips",
 		"Marks other Persona users when you point at them, and lets them see the same about you. To find out, your game quietly asks theirs; people without the addon notice nothing. People you share a scene with are always marked.")
@@ -246,6 +253,8 @@ local function build()
 		rows.classAccent:SetActive(s.classAccent and true or false)
 		rows.fontOutline:SetLabel(s.fontOutline and "On" or "Off")
 		rows.fontOutline:SetActive(s.fontOutline and true or false)
+		rows.knownOnly:SetLabel(s.knownOnly and "On" or "Off")
+		rows.knownOnly:SetActive(s.knownOnly and true or false)
 		rows.badge:SetLabel(s.badge and "On" or "Off")
 		rows.badge:SetActive(s.badge and true or false)
 		rows.opacity.value:SetText((tonumber(s.opacity) or 100) .. "%")

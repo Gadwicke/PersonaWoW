@@ -19,6 +19,7 @@ Core.lua
 Codec.lua
 Store.lua
 Comm.lua
+Social.lua
 Characters.lua
 Protocol.lua
 Format.lua
