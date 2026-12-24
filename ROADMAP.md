@@ -5,7 +5,7 @@ move as testing and feedback come in.
 
 ## 0.2: Foundations
 
-In beta (0.2.0 beta 1).
+Released (0.2.0).
 
 - **Compatibility between versions.** Settle what an older copy of the addon does
   when it meets a newer one, before any new kinds of messages are added. The
