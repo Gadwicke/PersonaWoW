@@ -5,7 +5,7 @@ move as testing and feedback come in.
 
 ## 0.2: Foundations
 
-In beta (0.2.0 beta 1).
+Released (0.2.0).
 
 - **Compatibility between versions.** Settle what an older copy of the addon does
   when it meets a newer one, before any new kinds of messages are added. The
@@ -28,7 +28,7 @@ In beta (0.2.0 beta 1).
 
 ## 0.3: Invites
 
-In beta (0.3.0 beta 1).
+Released (0.3.0).
 
 - **Invite from menus.** Invite someone to a scene from Persona's own lists and
   cards, and from the game's right-click player menu.

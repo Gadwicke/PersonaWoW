@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 beta 1 (2026-12-23)
+## 0.3.0 (2026-12-24)
 
 - **Invite from right-click menus.** Right-click a player, a name in chat, or a
   group, friend or guild member and choose Persona > Invite to scene. Pick one
@@ -22,7 +22,7 @@
 - Posts and membership changes now keep their order when two players' clocks
   disagree.
 
-## 0.2.0 beta 1 (2026-12-22)
+## 0.2.0 (2026-12-23)
 
 - **Retail.** The same addon now loads on the Retail client as well as Forever.
 - **MyRolePlay and XRP.** Your name, colour, icon and character card are read
