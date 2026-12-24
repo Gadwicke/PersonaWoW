@@ -28,7 +28,7 @@ Released (0.2.0).
 
 ## 0.3: Invites
 
-Released (0.3.0).
+Released (0.3.1).
 
 - **Invite from menus.** Invite someone to a scene from Persona's own lists and
   cards, and from the game's right-click player menu.
@@ -39,7 +39,7 @@ Released (0.3.0).
 
 ## 0.4: Circles
 
-In beta (0.4.0 beta 1).
+In beta (0.4.0 beta 2).
 
 Organizer tools need a notion of a group that outlasts a single scene.
 

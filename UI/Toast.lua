@@ -208,6 +208,12 @@ local function slash(input)
 				ns.Print(F.Escape(line))
 			end
 		end
+	elseif command == "net" then
+		local lines = ns.Comm.Report()
+		ns.db.diag = { at = ns.Stamp and ns.Stamp() or time(), lines = lines }
+		for _, line in ipairs(lines) do
+			ns.Print(F.Escape(line))
+		end
 	elseif command == "debug" then
 		for _, line in ipairs(UI.DebugLayout and UI.DebugLayout() or { "The window has not been opened yet." }) do
 			ns.Print(line)

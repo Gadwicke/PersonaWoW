@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0 beta 2 (2026-12-24)
+
+- Fixed: a character returning to a scene could stay cut off from it. If
+  people had joined while that character was away, and they were the only
+  members online, it never learned of them: it saw nobody online, received
+  no posts, and they did not see it. It now catches up from them, within a
+  few minutes of logging in. Only the returning character needs the update.
+- `/persona net` prints what Persona has sent and received since login, for
+  tracking down connection trouble.
+
 ## 0.4.0 beta 1 (2026-12-24)
 
 - **Circles.** A circle is a named group that outlasts a scene: the people you
@@ -18,6 +28,14 @@
   people you know.
 - Fixed: someone removed from a scene while offline was never told, and kept
   seeing themselves as a member.
+
+## 0.3.1 (2026-12-24)
+
+- Fixed: a character returning to a scene could stay cut off from it. If
+  people had joined while that character was away, and they were the only
+  members online, it never learned of them: it saw nobody online, received
+  no posts, and they did not see it. It now catches up from them, within a
+  few minutes of logging in. Only the returning character needs the update.
 
 ## 0.3.0 (2026-12-24)
 

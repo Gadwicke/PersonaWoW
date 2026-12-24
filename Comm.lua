@@ -62,7 +62,29 @@ local function noteWhisper(full)
 	entry.at = GetTime()
 end
 
-local function onPartSent(arg, didSend)
+-- Counters for /persona net: what left, what the game refused, what came in.
+local stats = { sent = {}, got = 0, gotGuild = 0, unreachable = 0 }
+local resultNames
+
+local function countSend(didSend, result)
+	local key = "ok"
+	if didSend == false then
+		if not resultNames then
+			resultNames = {}
+			for name, value in pairs(Enum and Enum.SendAddonMessageResult or {}) do
+				resultNames[value] = name
+			end
+		end
+		key = resultNames[result] or tostring(result)
+	end
+	stats.sent[key] = (stats.sent[key] or 0) + 1
+end
+
+local function onPartSent(arg, didSend, result)
+	countSend(didSend, result)
+	if not arg.target then
+		return
+	end
 	noteWhisper(arg.target)
 	if arg.callback then
 		arg.callback(didSend ~= false)
@@ -116,7 +138,7 @@ function Comm.Broadcast(packet, prio)
 	local body = encode(packet)
 	prio = prio or "NORMAL"
 	if #body <= 255 then
-		ChatThrottleLib:SendAddonMessage(prio, PREFIX, body, "GUILD")
+		ChatThrottleLib:SendAddonMessage(prio, PREFIX, body, "GUILD", nil, nil, onPartSent, {})
 		return
 	end
 	local sid = nextStreamId()
@@ -126,7 +148,7 @@ function Comm.Broadcast(packet, prio)
 		local finish = pos + PART > length
 		local control = (pos == 1) and FIRST or (finish and LAST or MIDDLE)
 		pos = pos + PART
-		ChatThrottleLib:SendAddonMessage(prio, PREFIX, control .. sid .. chunk, "GUILD")
+		ChatThrottleLib:SendAddonMessage(prio, PREFIX, control .. sid .. chunk, "GUILD", nil, nil, onPartSent, {})
 	end
 end
 
@@ -153,10 +175,18 @@ local function onAddonMessage(prefix, text, channel, sender)
 		return
 	end
 	local guild = channel == "GUILD"
+	stats.lastRaw = tostring(sender)
 	sender = ns.Full(sender)
 	if not sender or sender == ns.me then
+		stats.own = (stats.own or 0) + 1
 		return
 	end
+	if guild then
+		stats.gotGuild = stats.gotGuild + 1
+	else
+		stats.got = stats.got + 1
+	end
+	stats.lastFrom, stats.lastAt = sender, GetTime()
 
 	local control = text:sub(1, 1)
 	if control ~= FIRST and control ~= MIDDLE and control ~= LAST then
@@ -232,6 +262,7 @@ ns:On("LOGIN", function()
 		else
 			local full = offlineTarget((...))
 			if full then
+				stats.unreachable = stats.unreachable + 1
 				ns:Fire("PEER_UNREACHABLE", full)
 			end
 		end
@@ -253,3 +284,52 @@ ns:On("LOGIN", function()
 		end
 	end)
 end)
+
+-- What the connection has been doing since login, for /persona net.
+function Comm.Report()
+	local now = GetTime()
+	local lines = {}
+	local function add(text)
+		lines[#lines + 1] = text
+	end
+	local given, family = UnitName("player")
+	add(("Persona %s, protocol %d. I am \"%s\" (game says \"%s\" / \"%s\"), names %s.")
+		:format(tostring(ns.VERSION), ns.PROTO, tostring(ns.me), tostring(given), tostring(family), ns.regional and "regional" or "realm"))
+	local registered = "unknown"
+	if C_ChatInfo and C_ChatInfo.IsAddonMessagePrefixRegistered then
+		local ok, value = pcall(C_ChatInfo.IsAddonMessagePrefixRegistered, PREFIX)
+		registered = ok and tostring(value) or "error"
+	end
+	local queued = 0
+	for _, prio in pairs(ChatThrottleLib and ChatThrottleLib.Prio or {}) do
+		for _ in pairs(prio.ByName or {}) do
+			queued = queued + 1
+		end
+	end
+	add(("Prefix registered: %s. Lockdown: %s. Throttle library %s, %d queue(s) waiting, choking: %s.")
+		:format(registered, tostring(Comm.Locked()), tostring(ChatThrottleLib and ChatThrottleLib.version), queued,
+			tostring(ChatThrottleLib and ChatThrottleLib.bChoking)))
+	local sent = {}
+	for key, count in pairs(stats.sent) do
+		sent[#sent + 1] = key .. " " .. count
+	end
+	table.sort(sent)
+	add("Sent: " .. (#sent > 0 and table.concat(sent, ", ") or "nothing") .. ".")
+	add(("Received: %d whispered, %d guild, %d of my own. Last from %s (%s). Last raw sender \"%s\". Not-found replies: %d.")
+		:format(stats.got, stats.gotGuild, stats.own or 0, tostring(stats.lastFrom),
+			stats.lastAt and ("%.0f s ago"):format(now - stats.lastAt) or "never", tostring(stats.lastRaw), stats.unreachable))
+	local names = {}
+	for full in pairs(ns.peers or {}) do
+		names[#names + 1] = full
+	end
+	table.sort(names)
+	for _, full in ipairs(names) do
+		local p = ns.peers[full]
+		local function ago(value)
+			return value and value > 0 and ("%.0f s"):format(now - value) or "never"
+		end
+		add(("  %s: %s, heard %s, greeted %s, probed %s, not found %s")
+			:format(full, p.online and "online" or "offline", ago(p.last), ago(p.sent), ago(p.probe), ago(p.gone)))
+	end
+	return lines
+end
