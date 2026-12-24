@@ -129,6 +129,8 @@ Bug reports and ideas are welcome on the
 [issue tracker](https://github.com/Gadwicke/PersonaWoW/issues). When reporting a
 layout problem, include the output of `/persona debug`.
 
+Made by Gadriella Eisenhart on Forever NA-RP. Say hi in-game and let me know what you think!
+
 ## Credits and licences
 
 Persona is released under the MIT licence (see `LICENSE`).
