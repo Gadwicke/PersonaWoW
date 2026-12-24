@@ -223,6 +223,9 @@ local function build()
 			ns.Social.Forget()
 		end)
 
+	toggle("unitMenu", "Persona in right-click player menus",
+		"Adds \"Invite to scene\" to the menu you get by right-clicking a player, a name in chat, or a group, friend or guild member.")
+
 	heading("TOOLTIPS")
 	toggle("badge", "Persona badge on player tooltips",
 		"Marks other Persona users when you point at them, and lets them see the same about you. To find out, your game quietly asks theirs; people without the addon notice nothing. People you share a scene with are always marked.")
@@ -255,6 +258,8 @@ local function build()
 		rows.fontOutline:SetActive(s.fontOutline and true or false)
 		rows.knownOnly:SetLabel(s.knownOnly and "On" or "Off")
 		rows.knownOnly:SetActive(s.knownOnly and true or false)
+		rows.unitMenu:SetLabel(s.unitMenu and "On" or "Off")
+		rows.unitMenu:SetActive(s.unitMenu and true or false)
 		rows.badge:SetLabel(s.badge and "On" or "Off")
 		rows.badge:SetActive(s.badge and true or false)
 		rows.opacity.value:SetText((tonumber(s.opacity) or 100) .. "%")

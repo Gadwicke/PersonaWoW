@@ -42,6 +42,35 @@ local function allow(key, seconds)
 	return true
 end
 
+-- Counts of what the history exchange did in each scene this session, for
+-- "/persona sync" (bug reports).
+local trace = {}
+local function note(sceneId, what, amount)
+	local t = trace[sceneId]
+	if not t then
+		t = {}
+		trace[sceneId] = t
+	end
+	t[what] = (t[what] or 0) + (amount or 1)
+end
+
+-- How far the exchange of history with each member has got, for the member
+-- list: scene id -> member -> { queued, sent, wanted, got, at }.
+local progress = {}
+local function progressOf(sceneId, full)
+	local scene = progress[sceneId]
+	if not scene then
+		scene = {}
+		progress[sceneId] = scene
+	end
+	local pr = scene[full]
+	if not pr then
+		pr = { queued = 0, sent = 0, wanted = 0, got = 0, at = 0 }
+		scene[full] = pr
+	end
+	return pr
+end
+
 local function peer(full)
 	local p = peers[full]
 	if not p then
@@ -135,7 +164,7 @@ local function buildHi(to, wantReply, light)
 	local scenes = {}
 	for id, scene in pairs(Store.Scenes()) do
 		if Store.BothIn(scene, to) then
-			local entry = { h = Store.TotalHash(scene), m = Store.MetaHash(scene) }
+			local entry = { h = Store.TotalHash(scene), m = Store.MetaHash(scene), n = Store.Count(scene) }
 			if not light then
 				entry.c = Chars.Presence(scene)
 			end
@@ -197,6 +226,12 @@ handlers.hi = function(sender, t)
 			end
 			local state = Store.State(scene, sender)
 			local entry = listed[id]
+			p.seen = p.seen or {}
+			p.seen[id] = { h = type(entry) == "table" and entry.h or nil, listed = entry ~= nil, at = GetTime(),
+				n = type(entry) == "table" and type(entry.n) == "number" and entry.n or nil }
+			if allow("syncnote:" .. id, 0.5) then
+				ns:Fire("SYNC", id)
+			end
 			if state == "in" then
 				if type(entry) == "table" then
 					if entry.c ~= nil then
@@ -278,21 +313,24 @@ end
 -- Scenes, invitations and membership
 -- ---------------------------------------------------------------------------
 
-function P.CreateScene(title, desc)
-	local scene = Store.Create(title, desc)
-	ns:Fire("SCENE", scene.id)
-	return scene
+local function sendInvite(scene, full)
+	Comm.Send(full, { k = "inv", s = Store.Meta(scene), v = ns.PROTO, mv = ns.PROTO_MIN }, "NORMAL")
+	P.Hello(full, true) -- their reply tells us they are online, and their exact name
+	peer(full).probe = GetTime()
+	limits["inv:" .. scene.id .. full] = GetTime()
 end
 
-function P.Invite(scene, full)
+local function canInvite(scene, full)
 	if Store.Mine(scene) ~= "in" then
 		return false, "You are not a member of this scene."
+	end
+	if scene.archived then
+		return false, "This scene is archived."
 	end
 	if full == ns.me then
 		return false, "You are already in this scene."
 	end
-	local state = Store.State(scene, full)
-	if state == "in" then
+	if Store.State(scene, full) == "in" then
 		return false, ns.Short(full) .. " is already in this scene."
 	end
 	local count = 0
@@ -304,14 +342,141 @@ function P.Invite(scene, full)
 	if count >= 40 then
 		return false, "This scene is full."
 	end
+	return true
+end
+
+-- What became of an invitation a few seconds on: "yes" (they run Persona),
+-- "offline", or "none" (online, but nothing answered: probably no addon).
+function P.Answered(full)
+	if P.User(full) then
+		return "yes"
+	end
+	local p = peers[full]
+	if p and p.gone and GetTime() - p.gone < 30 then
+		return "offline"
+	end
+	return "none"
+end
+
+local function watchAnswer(scene, full)
+	if P.User(full) then
+		return
+	end
+	local sceneId = scene.id
+	C_Timer.After(8, function()
+		local current = Store.Get(sceneId)
+		local answer = P.Answered(full)
+		if answer ~= "yes" and current and Store.State(current, full) == "inv" then
+			ns:Fire("INVITE_ANSWER", full, sceneId, answer)
+		end
+	end)
+end
+
+function P.Invite(scene, full)
+	local ok, err = canInvite(scene, full)
+	if not ok then
+		return false, err
+	end
 	Store.SetMember(scene, full, "inv")
 	broadcastMeta(scene, false)
-	Comm.Send(full, { k = "inv", s = Store.Meta(scene), v = ns.PROTO, mv = ns.PROTO_MIN }, "NORMAL")
-	P.Hello(full, true) -- their reply tells us they are online, and their exact name
-	peer(full).probe = GetTime()
-	limits["inv:" .. scene.id .. full] = GetTime()
+	sendInvite(scene, full)
+	watchAnswer(scene, full)
 	ns:Fire("SCENE", scene.id)
 	return true
+end
+
+-- Creates a scene. `options.invite` lists people to invite straight away;
+-- `options.from` is the scene this one continues, recorded so both can link
+-- to each other.
+function P.CreateScene(title, desc, options)
+	local scene = Store.Create(title, desc)
+	local from = options and options.from
+	if from then
+		scene.extra = { sf = from.id, sn = from.title }
+	end
+	local invited = {}
+	for _, full in ipairs(options and options.invite or {}) do
+		if canInvite(scene, full) and Store.State(scene, full) ~= "inv" then
+			Store.SetMember(scene, full, "inv")
+			invited[#invited + 1] = full
+		end
+	end
+	-- Everyone is listed before the first invitation leaves, so each person
+	-- sees who else was asked.
+	for _, full in ipairs(invited) do
+		sendInvite(scene, full)
+		if not from then
+			watchAnswer(scene, full)
+		end
+	end
+	ns:Fire("SCENE", scene.id)
+	return scene, #invited
+end
+
+-- The other current members of a scene: who a spinoff would invite.
+function P.Others(scene)
+	local out = {}
+	for _, full in ipairs(Store.Members(scene, "in")) do
+		if full ~= ns.me then
+			out[#out + 1] = full
+		end
+	end
+	return out
+end
+
+-- The scene this one continues (or nil), and the scenes that continue it.
+-- Only scenes this character has a copy of are returned; the second value
+-- is the earlier scene's title when its copy is gone.
+function P.Lineage(scene)
+	local extra = scene.extra
+	local parent, parentTitle
+	if type(extra) == "table" and type(extra.sf) == "string" then
+		parent = Store.Get(extra.sf)
+		parentTitle = parent and parent.title or (type(extra.sn) == "string" and extra.sn or nil)
+	end
+	local children = {}
+	for _, other in pairs(Store.Scenes()) do
+		if type(other.extra) == "table" and other.extra.sf == scene.id then
+			children[#children + 1] = other
+		end
+	end
+	table.sort(children, function(a, b) return a.created < b.created end)
+	return parent, parentTitle, children
+end
+
+-- Scenes of mine that `full` could be invited to, most recent first.
+function P.InviteTargets(full)
+	local out = {}
+	for _, scene in pairs(Store.Scenes()) do
+		if canInvite(scene, full) then
+			out[#out + 1] = scene
+		end
+	end
+	table.sort(out, function(a, b)
+		if a.metaTs ~= b.metaTs then
+			return a.metaTs > b.metaTs
+		end
+		return a.id < b.id
+	end)
+	return out
+end
+
+-- A plain whisper telling someone where to get the addon. Only ever sent
+-- when the player asks for it.
+function P.LinkText()
+	return "I invited you to a shared roleplay scene with the Persona addon. You can get it on CurseForge: " .. ns.LINK
+end
+
+function P.SendLink(full)
+	local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+	if not send or not full or full == ns.me then
+		return false
+	end
+	local ok = pcall(send, P.LinkText(), "WHISPER", nil, ns.WhisperTarget(full))
+	if ok then
+		ns.db.linked[full] = GetServerTime()
+	end
+	return ok
 end
 
 local function offerInvite(sender, meta)
@@ -364,6 +529,13 @@ handlers.meta = function(sender, t)
 	local state = Store.State(scene, sender)
 	if state ~= "in" and state ~= "inv" then
 		return
+	end
+	-- Someone we invited says they have joined. That always counts, even if
+	-- their clock put the acceptance before our invitation: otherwise they
+	-- would stay "invited" here for good and never be sent the story.
+	local theirs, ours = meta.mb[sender], scene.members[sender]
+	if state == "inv" and theirs and theirs.s == "in" and theirs.t <= ours.t then
+		theirs.t = ours.t + 1
 	end
 	if Store.MergeMeta(scene, meta) then
 		if Store.Mine(scene) ~= "in" then
@@ -606,9 +778,19 @@ handlers.msg = function(sender, t)
 	end
 	local incoming = Store.CleanMessage(t.m)
 	if not incoming then
+		note(scene.id, "posts refused as malformed")
 		return
 	end
 	local bulk = t.b and true or false
+	if bulk then
+		note(scene.id, "posts received")
+		local pr = progressOf(scene.id, sender)
+		pr.got = pr.got + 1
+		pr.at = GetTime()
+		if pr.wanted > 0 and pr.got >= pr.wanted and allow("recheck:" .. scene.id .. sender, 5) then
+			P.Hello(sender, true, true)
+		end
+	end
 	if not bulk and incoming.a ~= sender then
 		return -- live posts come from their author; relays only happen in catch-up
 	end
@@ -682,11 +864,14 @@ function P.StartSync(scene, to)
 		return
 	end
 	if lockActive(locks[scene.id]) then
+		note(scene.id, "start held: busy")
 		return
 	end
 	if not allow("sync:" .. scene.id .. to, 15) then
+		note(scene.id, "start held: too soon")
 		return
 	end
+	note(scene.id, "dig sent")
 	locks[scene.id] = { peer = to, at = GetTime(), out = 0 }
 	local buckets = Store.Buckets(scene)
 	local copy = {}
@@ -703,10 +888,27 @@ local function sendBulk(scene, to, msg)
 	else
 		lock = nil
 	end
-	Comm.Send(to, { k = "msg", s = scene.id, b = true, m = Store.Wire(msg) }, "BULK", function()
+	note(scene.id, "posts queued")
+	local pr = progressOf(scene.id, to)
+	if pr.sent >= pr.queued then
+		pr.queued, pr.sent = 0, 0 -- the last batch is done: count this one afresh
+	end
+	pr.queued = pr.queued + 1
+	local sceneId = scene.id
+	Comm.Send(to, { k = "msg", s = sceneId, b = true, m = Store.Wire(msg) }, "BULK", function()
+		note(sceneId, "posts sent")
+		pr.sent = pr.sent + 1
+		pr.at = GetTime()
 		if lock then
 			lock.out = lock.out - 1
 			lock.at = GetTime()
+		end
+		local finished = pr.sent >= pr.queued
+		if finished and allow("recheck:" .. sceneId .. to, 5) then
+			P.Hello(to, true, true) -- their answer says whether anything is still missing
+		end
+		if finished or allow("syncnote:" .. sceneId, 0.5) then
+			ns:Fire("SYNC", sceneId)
 		end
 	end)
 end
@@ -714,10 +916,15 @@ end
 handlers.dig = function(sender, t)
 	local scene = Store.Get(t.s)
 	if not scene or not Store.BothIn(scene, sender) or type(t.b) ~= "table" then
+		if scene then
+			note(scene.id, "dig refused")
+		end
 		return
 	end
+	note(scene.id, "dig received")
 	local lock = locks[scene.id]
 	if lockActive(lock) and lock.peer ~= sender then
+		note(scene.id, "dig held: busy")
 		return -- busy with someone else; the next heartbeat retries
 	end
 	if not (lock and lock.peer == sender and lockActive(lock)) then
@@ -740,9 +947,11 @@ handlers.dig = function(sender, t)
 		end
 	end
 	if #differing == 0 then
+		note(scene.id, "dig: nothing differs")
 		locks[scene.id] = nil
 		return
 	end
+	note(scene.id, "day lists sent", math.min(#differing, 730))
 
 	-- Newest days first, so recent history arrives before old history.
 	table.sort(differing, function(a, b) return a > b end)
@@ -768,10 +977,13 @@ handlers.ivl = function(sender, t)
 		return
 	end
 	if type(t.d) ~= "number" or type(t.i) ~= "table" then
+		note(scene.id, "day list malformed")
 		return
 	end
+	note(scene.id, "day lists received")
 	local lock = locks[scene.id]
 	if lockActive(lock) and lock.peer ~= sender then
+		note(scene.id, "day list held: busy")
 		return
 	end
 	if not (lock and lock.peer == sender) then
@@ -808,6 +1020,14 @@ handlers.ivl = function(sender, t)
 		sendBulk(scene, sender, msg)
 	end
 
+	note(scene.id, "posts asked for", #want)
+	local pr = progressOf(scene.id, sender)
+	if pr.got >= pr.wanted then
+		pr.wanted, pr.got = 0, 0
+	end
+	pr.wanted = pr.wanted + #want
+	pr.at = GetTime()
+	ns:Fire("SYNC", scene.id)
 	local index = 1
 	while index <= #want do
 		local batch = {}
@@ -825,6 +1045,7 @@ handlers.want = function(sender, t)
 		return
 	end
 	touchLock(scene.id, sender)
+	note(scene.id, "requests received")
 	local give = {}
 	for _, id in pairs(t.i) do
 		local msg = type(id) == "string" and scene.msgs[id]
@@ -839,6 +1060,95 @@ handlers.want = function(sender, t)
 	for _, msg in ipairs(give) do
 		sendBulk(scene, sender, msg)
 	end
+end
+
+-- What the history exchange for a scene has done this session, as lines of
+-- text for a bug report.
+function P.SyncReport(scene)
+	local lines = {}
+	local n = 0
+	for _ in pairs(scene.msgs) do
+		n = n + 1
+	end
+	lines[#lines + 1] = ("%s: %d posts, sum %s, version %s"):format(scene.title, n, tostring(Store.TotalHash(scene)), ns.VERSION)
+	local lock = locks[scene.id]
+	if lock then
+		lines[#lines + 1] = ("exchange with %s: %s, %d waiting to send, idle %ds"):format(ns.Short(lock.peer),
+			lockActive(lock) and "running" or "finished", lock.out, GetTime() - lock.at)
+	else
+		lines[#lines + 1] = "no exchange running"
+	end
+	for _, full in ipairs(Store.Members(scene, "in")) do
+		if full ~= ns.me then
+			local p = peers[full]
+			local seen = p and p.seen and p.seen[scene.id]
+			local theirs = "not heard from"
+			if seen then
+				theirs = (seen.listed and ("sum " .. tostring(seen.h)) or "does not list this scene") .. (", %ds ago"):format(GetTime() - seen.at)
+			end
+			local user = P.User(full)
+			lines[#lines + 1] = ("%s: %s, %s, %s asks, protocol %s"):format(ns.Short(full), P.IsOnline(full) and "online" or "offline",
+				theirs, ns.me < full and "I" or "they", user and tostring(user.v) or "?")
+		end
+	end
+	local keys = {}
+	for key in pairs(trace[scene.id] or {}) do
+		keys[#keys + 1] = key
+	end
+	table.sort(keys)
+	for i, key in ipairs(keys) do
+		keys[i] = key .. " " .. trace[scene.id][key]
+	end
+	lines[#lines + 1] = #keys > 0 and table.concat(keys, "; ") or "nothing exchanged this session"
+	local queue = ChatThrottleLib and ChatThrottleLib.Prio
+	local ok, queued = pcall(function()
+		if not queue then
+			return nil
+		end
+		local parts = {}
+		for _, prio in ipairs({ "ALERT", "NORMAL", "BULK" }) do
+			local count = 0
+			local ring = queue[prio] and queue[prio].Ring
+			local pipe = ring and ring.pos
+			if pipe then
+				repeat
+					count = count + #pipe
+					pipe = pipe.next
+				until pipe == ring.pos
+			end
+			parts[#parts + 1] = prio:lower() .. " " .. count
+		end
+		return table.concat(parts, ", ")
+	end)
+	if ok and queued then
+		lines[#lines + 1] = "send queue: " .. queued
+	end
+	return lines
+end
+
+-- Whether a member's copy of the scene matches ours. Returns nil when it
+-- does (or nothing is known), otherwise a table:
+--   kind  "sending" (we are sending them posts), "receiving", or "differs"
+--   done, total   progress of the exchange, for the first two
+--   theirs, mine  post counts, when their copy reports one
+function P.SyncState(scene, full)
+	if full == ns.me or not P.IsOnline(full) or Store.Mine(scene) ~= "in" then
+		return nil
+	end
+	local pr = progress[scene.id] and progress[scene.id][full]
+	local now = GetTime()
+	if pr and pr.sent < pr.queued then
+		return { kind = "sending", done = pr.sent, total = pr.queued }
+	end
+	if pr and pr.got < pr.wanted and now - pr.at < 45 then
+		return { kind = "receiving", done = pr.got, total = pr.wanted }
+	end
+	local p = peers[full]
+	local seen = p and p.seen and p.seen[scene.id]
+	if not seen or not seen.listed or seen.h == Store.TotalHash(scene) then
+		return nil
+	end
+	return { kind = "differs", theirs = seen.n, mine = Store.Count(scene) }
 end
 
 -- True while history for this scene is still being exchanged.
@@ -1147,6 +1457,7 @@ ns:On("PACKET", function(sender, packet)
 end)
 
 ns:On("PEER_UNREACHABLE", function(full)
+	peer(full).gone = GetTime()
 	setOffline(full)
 end)
 

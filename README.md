@@ -31,6 +31,10 @@ messages.
 
 **Scenes**
 - Invite-only rooms that sync between members wherever they are.
+- Invite by name, from your target, or from the right-click menu on a player
+  or a name in chat. If they don't have Persona, one click whispers them where to
+  get it.
+- Spin off a new scene that continues the current one with the same members.
 - Rename, describe, archive or leave a scene; remove members.
 - An advisory turn order, typing indicators and delivery ticks.
 
@@ -74,6 +78,7 @@ messages.
 | `/persona sound` | Turn the notification sound on or off |
 | `/persona toast` | Turn pop-up notifications on or off |
 | `/persona debug` | Print layout details for a bug report |
+| `/persona sync` | Print how the open scene's history is syncing, for a bug report |
 
 ## Works with
 
@@ -103,10 +108,9 @@ messages.
 
 ## Roadmap
 
-- **Next:** invite from right-click menus, a one-click link for people who don't
-  have the addon yet, and spinoff scenes that carry the same members forward.
-- **Then:** circles for guilds and communities, with events, signups,
-  calendar entries and group invites.
+- **Next:** circles for guilds and communities, so a group can share scenes
+  without inviting everyone one by one.
+- **Then:** organizer tools: events, signups, calendar entries and group invites.
 
 The full plan is in [ROADMAP.md](ROADMAP.md); what has shipped is in
 [CHANGELOG.md](CHANGELOG.md). How copies of Persona talk to each other, and what

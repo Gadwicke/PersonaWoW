@@ -132,6 +132,26 @@ ns:On("INVITE", function(_, sender, meta)
 		.. "\". Type /persona to answer.")
 end)
 
+-- An invitation nobody answered: the player may not have the addon. Offered
+-- once per person; the member list keeps the option afterwards.
+ns:On("INVITE_ANSWER", function(full, sceneId, answer)
+	if answer ~= "none" or ns.db.linked[full] then
+		return
+	end
+	local dialog = PersonaInviteDialog
+	if dialog and dialog:IsShown() and dialog.asked == full then
+		return -- the invite dialog is showing the same offer
+	end
+	ns.db.linked[full] = 0
+	local who = F.Escape(ns.Short(full))
+	UI.Toast(who .. " did not answer", "They may not have Persona. Click to whisper them a link.", function()
+		if ns.Proto.SendLink(full) then
+			ns.Print("Sent " .. who .. " a whisper saying where to get Persona.")
+		end
+	end)
+	ns.Print("No answer from " .. who .. ": they may not have Persona installed. Right-click their name in the scene's member list to whisper them a link.")
+end)
+
 -- ---------------------------------------------------------------------------
 -- Slash commands
 -- ---------------------------------------------------------------------------
@@ -165,6 +185,14 @@ local function slash(input)
 		end
 	elseif command == "options" or command == "config" or command == "theme" or command == "style" then
 		UI.Options()
+	elseif command == "sync" then
+		if not UI.scene then
+			ns.Print("Open a scene first.")
+		else
+			for _, line in ipairs(ns.Proto.SyncReport(UI.scene)) do
+				ns.Print(F.Escape(line))
+			end
+		end
 	elseif command == "debug" then
 		for _, line in ipairs(UI.DebugLayout and UI.DebugLayout() or { "The window has not been opened yet." }) do
 			ns.Print(line)

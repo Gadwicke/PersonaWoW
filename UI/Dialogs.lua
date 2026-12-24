@@ -16,10 +16,25 @@ end
 
 local sceneDialog
 
-function UI.SceneDialog(scene)
+-- Names for a sentence: "Mira, Tomas and 3 more".
+local function nameList(ids, most)
+	local names = {}
+	for i = 1, math.min(#ids, most) do
+		names[i] = F.Escape(ns.Short(ids[i]))
+	end
+	local text = table.concat(names, ", ")
+	if #ids > most then
+		text = text .. " and " .. (#ids - most) .. " more"
+	end
+	return text
+end
+
+-- `options` is for new scenes only: { invite = { ids }, from = scene }.
+-- With `from` the new scene continues that one and its members are invited.
+function UI.SceneDialog(scene, options)
 	local d = sceneDialog
 	if not d then
-		d = UI.Dialog("PersonaSceneDialog", "New scene", 380, 250)
+		d = UI.Dialog("PersonaSceneDialog", "New scene", 380, 280)
 		sceneDialog = d
 		local body = d.body
 
@@ -38,6 +53,14 @@ function UI.SceneDialog(scene)
 		d.desc:SetHeight(90)
 		d.desc.box:SetMaxLetters(ns.LIMITS.desc)
 
+		d.note = UI.Text(body, "GameFontHighlightSmall", "", K.muted)
+		d.note:SetPoint("TOPLEFT", 0, -162)
+		d.note:SetPoint("RIGHT", 0, 0)
+		d.note:SetWordWrap(true)
+		if d.note.SetMaxLines then
+			d.note:SetMaxLines(2)
+		end
+
 		d.save = UI.Button(body, "Create", 110, 24, function()
 			local title = ns.Trim(d.titleBox:GetText())
 			if title == "" then
@@ -48,7 +71,8 @@ function UI.SceneDialog(scene)
 			if d.scene then
 				ns.Proto.SetDetails(d.scene, title, desc, nil)
 			else
-				local created = ns.Proto.CreateScene(title, desc)
+				local created = ns.Proto.CreateScene(title, desc, d.options)
+				UI.Show()
 				UI.Select(created.id)
 			end
 			d:Hide()
@@ -58,14 +82,33 @@ function UI.SceneDialog(scene)
 			d.save:GetScript("OnClick")(d.save)
 		end)
 	end
-	d.scene = scene
-	d.title:SetText(scene and "Scene details" or "New scene")
+	options = not scene and options or nil
+	local invite = options and options.invite or {}
+	local from = options and options.from
+	d.scene, d.options = scene, options
+	d.title:SetText(scene and "Scene details" or (from and "Spin off a scene" or "New scene"))
 	d.save:SetLabel(scene and "Save" or "Create")
 	d.titleBox:SetText(scene and scene.title or "")
 	d.desc.box:SetText(scene and scene.desc or "")
+	local note = ""
+	if from then
+		note = "Continues " .. F.Escape(from.title) .. "."
+		if #invite > 0 then
+			note = note .. " Invites " .. nameList(invite, 3) .. "."
+		end
+	elseif #invite > 0 then
+		note = "Invites " .. nameList(invite, 3) .. "."
+	end
+	d.note:SetText(note)
+	d:SetHeight(note ~= "" and 280 or 250)
 	d:Show()
 	d:Raise()
 	d.titleBox:SetFocus()
+end
+
+-- Starts a scene that continues `scene`, inviting its current members.
+function UI.SpinoffDialog(scene)
+	UI.SceneDialog(nil, { from = scene, invite = ns.Proto.Others(scene) })
 end
 
 -- ---------------------------------------------------------------------------
@@ -77,7 +120,7 @@ local inviteDialog
 function UI.InviteDialog(scene)
 	local d = inviteDialog
 	if not d then
-		d = UI.Dialog("PersonaInviteDialog", "Invite to scene", 340, 170)
+		d = UI.Dialog("PersonaInviteDialog", "Invite to scene", 340, 186)
 		inviteDialog = d
 		local body = d.body
 
@@ -92,8 +135,8 @@ function UI.InviteDialog(scene)
 		d.nameBox:SetPoint("TOPLEFT", 0, -40)
 		d.nameBox:SetPoint("RIGHT", -84, 0)
 
-		local function invite(name)
-			local full = ns.CleanName(name)
+		local function invite(name, exact)
+			local full = exact and name or ns.CleanName(name)
 			if not full then
 				if ns.Trim(name or "") ~= "" then
 					d.result:SetText("|cffe66666" .. (ns.regional and "Enter both names, for example: Mira Vale"
@@ -101,8 +144,10 @@ function UI.InviteDialog(scene)
 				end
 				return
 			end
+			d.link:Hide()
 			local ok, err = ns.Proto.Invite(d.scene, full)
 			if ok then
+				d.asked = full
 				d.result:SetText("|cff73cc80Invited " .. F.Escape(ns.Short(full))
 					.. ".|r They will see it when they are online.")
 				d.nameBox:SetText("")
@@ -122,27 +167,78 @@ function UI.InviteDialog(scene)
 		d.target = UI.Button(body, "Invite my target", 130, 22, function()
 			local id = UnitExists("target") and UnitIsPlayer("target") and ns.UnitId("target")
 			if id then
-				local ok, err = ns.Proto.Invite(d.scene, id)
-				d.result:SetText(ok and ("|cff73cc80Invited " .. F.Escape(ns.Short(id)) .. ".|r")
-					or ("|cffe66666" .. err .. "|r"))
+				invite(id, true)
 			else
 				d.result:SetText("|cffe66666Target a player first.|r")
 			end
 		end)
 		d.target:SetPoint("TOPLEFT", 0, -72)
 
+		-- Offered when an invitation goes unanswered by someone who is online.
+		d.link = UI.Button(body, "Whisper them a link", 150, 22, function()
+			if d.asked and ns.Proto.SendLink(d.asked) then
+				d.result:SetText("Sent " .. F.Escape(ns.Short(d.asked)) .. " a whisper saying where to get Persona.")
+				d.link:Hide()
+			end
+		end)
+		d.link:SetPoint("TOPRIGHT", 0, -72)
+		d.link:Hide()
+		UI.Tip(d.link, "Whisper a link", "Sends one ordinary whisper from you:\n\n\"" .. ns.Proto.LinkText() .. "\"")
+
 		d.result = UI.Text(body, "GameFontHighlightSmall", "")
 		d.result:SetPoint("BOTTOMLEFT", 0, 0)
 		d.result:SetPoint("RIGHT", 0, 0)
 		d.result:SetWordWrap(true)
+
+		ns:On("INVITE_ANSWER", function(full, sceneId, answer)
+			if not d:IsShown() or d.asked ~= full or not d.scene or d.scene.id ~= sceneId then
+				return
+			end
+			local who = F.Escape(ns.Short(full))
+			if answer == "offline" then
+				d.result:SetText(who .. " is offline. The invitation will reach them when you are both online, if they have Persona.")
+			elseif answer == "none" then
+				d.result:SetText("No answer from " .. who .. ". They may not have Persona installed.")
+				d.link:Show()
+			end
+		end)
 	end
-	d.scene = scene
+	d.scene, d.asked = scene, nil
+	d.link:Hide()
 	d.title:SetText("Invite to " .. F.Escape(scene.title))
 	d.result:SetText("")
 	d.nameBox:SetText("")
 	d:Show()
 	d:Raise()
 	d.nameBox:SetFocus()
+end
+
+-- Invites without a dialog (from menus), reporting in the chat window.
+function UI.InviteTo(scene, full)
+	local ok, err = ns.Proto.Invite(scene, full)
+	if ok then
+		ns.Print("Invited " .. F.Escape(ns.Short(full)) .. " to \"" .. F.Escape(scene.title) .. "\".")
+	else
+		ns.Print(err)
+	end
+	return ok
+end
+
+-- A menu of the scenes someone can be invited to.
+function UI.InviteMenu(full)
+	local items = { { text = "Invite " .. F.Escape(ns.Short(full)) .. " to", title = true } }
+	for _, scene in ipairs(ns.Proto.InviteTargets(full)) do
+		local text = F.Escape(scene.title)
+		if Store.State(scene, full) == "inv" then
+			text = text .. "  |cff" .. F.C.muted .. "(invite again)|r"
+		end
+		items[#items + 1] = { text = text, func = function() UI.InviteTo(scene, full) end }
+	end
+	if #items > 1 then
+		items[#items + 1] = { separator = true }
+	end
+	items[#items + 1] = { text = "A new scene...", func = function() UI.SceneDialog(nil, { invite = { full } }) end }
+	UI.ShowMenu(items)
 end
 
 -- ---------------------------------------------------------------------------
@@ -277,8 +373,14 @@ function UI.ShowCard(scene, msg)
 
 		d.status = UI.Text(body, "GameFontHighlightSmall", "", K.muted)
 		d.status:SetPoint("BOTTOMLEFT", 0, 5)
-		d.status:SetPoint("RIGHT", -180, 0)
+		d.status:SetPoint("RIGHT", -250, 0)
 		d.status:SetWordWrap(false)
+		d.invite = UI.Button(body, "Invite", 64, 22, function()
+			if d.who then
+				UI.InviteMenu(d.who)
+			end
+		end)
+		UI.Tip(d.invite, "Invite to a scene", "Invite this player to another of your scenes, or to a new one.")
 		d.trp = UI.Button(body, "Open Total RP 3 profile", 170, 22, function()
 			if d.who and TRP3_API and TRP3_API.slash and TRP3_API.slash.openProfile then
 				pcall(TRP3_API.slash.openProfile, d.who)
@@ -344,6 +446,13 @@ function UI.ShowCard(scene, msg)
 	d.initial:SetText(UI.Initial(name))
 	d.initial:SetTextColor(r, g, b)
 	d.trp:SetShown(TRP3_API ~= nil and TRP3_API.slash ~= nil and TRP3_API.slash.openProfile ~= nil)
+	d.invite:SetShown(msg.a ~= ns.me)
+	d.invite:ClearAllPoints()
+	if d.trp:IsShown() then
+		d.invite:SetPoint("RIGHT", d.trp, "LEFT", -6, 0)
+	else
+		d.invite:SetPoint("BOTTOMRIGHT", 0, 0)
+	end
 	d:Show()
 	d:Raise()
 	d.scroll:SetVerticalScroll(0)

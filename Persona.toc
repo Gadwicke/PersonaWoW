@@ -35,3 +35,4 @@ UI\Toast.lua
 UI\EditMode.lua
 UI\Options.lua
 UI\Tooltip.lua
+UI\UnitMenu.lua

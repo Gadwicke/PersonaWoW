@@ -53,8 +53,9 @@ local function getCache(scene)
 	if c and c.source == scene.msgs then
 		return c
 	end
-	c = { source = scene.msgs, ic = {}, ooc = {}, buckets = {}, total = 0 }
+	c = { source = scene.msgs, ic = {}, ooc = {}, buckets = {}, total = 0, count = 0 }
 	for _, msg in pairs(scene.msgs) do
+		c.count = c.count + 1
 		local day = floor(msg.t / DAY)
 		local h = itemHash(msg)
 		c.buckets[day] = ((c.buckets[day] or 0) + h) % MOD
@@ -134,7 +135,7 @@ function Store.SetDetails(scene, title, desc, archived, owner)
 	if title ~= nil then scene.title = ns.Clip(title, ns.LIMITS.title) end
 	if desc ~= nil then scene.desc = ns.Clip(desc, ns.LIMITS.desc) end
 	if archived ~= nil then scene.archived = archived and true or false end
-	scene.metaTs = ns.Stamp()
+	scene.metaTs = math.max(ns.Stamp(), scene.metaTs + 1)
 end
 
 -- ---------------------------------------------------------------------------
@@ -157,7 +158,11 @@ end
 
 function Store.SetMember(scene, full, state)
 	local old = scene.members[full]
+	-- Always later than the entry it replaces, whatever clock wrote that one.
 	local stamp = ns.Stamp()
+	if old and old.t >= stamp then
+		stamp = old.t + 1
+	end
 	local joined = old and old.j or nil
 	if state == "in" and not (old and old.s == "in") then
 		joined = stamp
@@ -289,9 +294,11 @@ function Store.CleanMeta(w)
 		if not STATES[entry.s] or not isStamp(entry.t) then return nil end
 		if entry.j ~= nil and not isStamp(entry.j) then return nil end
 		members[full] = { s = entry.s, t = entry.t, j = entry.j }
+		ns.Witness(entry.t)
 		count = count + 1
 		if count > 80 then return nil end
 	end
+	ns.Witness(w.mt)
 	return {
 		id = w.id,
 		ti = ns.Clip(w.ti, ns.LIMITS.title),
@@ -402,6 +409,8 @@ function Store.CleanMessage(w)
 	if w.e ~= nil and not isStamp(w.e) then return nil end
 	local msg = { id = w.id, m = w.m, a = w.a, t = floor(w.t), r = rev, e = w.e }
 	msg.z = Store.CleanExtras(w.z)
+	ns.Witness(msg.t)
+	ns.Witness(msg.e)
 	if w.d then
 		msg.d = true
 		return msg
@@ -431,6 +440,7 @@ function Store.Merge(scene, incoming)
 	local current = scene.msgs[incoming.id]
 	if not current then
 		scene.msgs[incoming.id] = incoming
+		c.count = c.count + 1
 		local day = floor(incoming.t / DAY)
 		local h = itemHash(incoming)
 		c.buckets[day] = ((c.buckets[day] or 0) + h) % MOD
@@ -486,6 +496,11 @@ end
 function Store.Buckets(scene)
 	local c = getCache(scene)
 	return c.buckets, c.total
+end
+
+-- How many records the scene holds, deleted posts included.
+function Store.Count(scene)
+	return getCache(scene).count
 end
 
 function Store.TotalHash(scene)

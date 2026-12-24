@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.3.0 beta 1 (2026-12-23)
+
+- **Invite from right-click menus.** Right-click a player, a name in chat, or a
+  group, friend or guild member and choose Persona > Invite to scene. Pick one
+  of your scenes or start a new one with them. An option turns this off.
+- **Invite from inside Persona.** The member list and character cards can
+  invite someone to another of your scenes, or to a new one.
+- **A link for people without the addon.** When someone online doesn't answer an
+  invitation, Persona offers to whisper them where to get it. Nothing is sent
+  unless you click.
+- **Spinoff scenes.** "Spin off a new scene" starts a scene that continues the
+  current one and invites the same members. Each scene links to the other.
+- **Sync progress.** The member list shows when someone's copy of the story is
+  behind yours or ahead of it, and how far sending or receiving has got. Hover
+  for details.
+- Scene owners can cancel a pending invitation from the member list.
+- Fixed a scene that never sent its story to a new member. If their game clock
+  ran a few seconds behind yours and they accepted quickly, your copy kept them
+  as "invited" for good. Scenes already stuck this way repair themselves.
+- Posts and membership changes now keep their order when two players' clocks
+  disagree.
+
 ## 0.2.0 beta 1 (2026-12-22)
 
 - **Retail.** The same addon now loads on the Retail client as well as Forever.

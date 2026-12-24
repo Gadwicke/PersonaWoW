@@ -24,6 +24,9 @@ ns.PROTO = 2
 ns.PROTO_MIN = 1
 ns.PREFIX = "PersonaRP"
 
+-- Where to get the addon; whispered to people invited without it.
+ns.LINK = "https://www.curseforge.com/wow/addons/personarp"
+
 ns.LIMITS = {
 	title = 80,
 	desc = 500,
@@ -121,6 +124,47 @@ end
 function ns.UnitId(unit)
 	local getName = UnitNameUnmodified or UnitName
 	return compose(getName(unit))
+end
+
+-- The identity of the player a right-click menu was opened on, or nil. The
+-- game describes them by unit, or by name with a realm or a family name.
+function ns.ContextId(context)
+	if type(context) ~= "table" then
+		return nil
+	end
+	local unit = context.unit
+	if type(unit) == "string" and UnitExists and UnitExists(unit) then
+		if UnitIsPlayer and not UnitIsPlayer(unit) then
+			return nil
+		end
+		local id = ns.UnitId(unit)
+		if id then
+			return id
+		end
+	end
+	local id
+	if context.bnetIDAccount or context.accountInfo then
+		-- A Battle.net friend: `name` is the account, so only the character
+		-- they are playing right now will do.
+		local game = type(context.accountInfo) == "table" and context.accountInfo.gameAccountInfo
+		if type(game) ~= "table" or (BNET_CLIENT_WOW and game.clientProgram ~= BNET_CLIENT_WOW)
+			or (game.wowProjectID and WOW_PROJECT_ID and game.wowProjectID ~= WOW_PROJECT_ID)
+			or game.isInCurrentRegion == false then
+			return nil
+		end
+		if ns.regional then
+			id = compose(game.characterName)
+			if not id and game.playerGuid and GetPlayerInfoByGUID then
+				local ok, _, _, _, _, _, name = pcall(GetPlayerInfoByGUID, game.playerGuid)
+				id = ok and compose(name) or nil
+			end
+		elseif type(game.realmName) == "string" and game.realmName ~= "" then
+			id = compose(game.characterName, game.realmName)
+		end
+	else
+		id = compose(context.name, context.server or context.surname)
+	end
+	return id and ns.IsId(id) and id or nil
 end
 
 function ns.InitIdentity()
@@ -261,14 +305,28 @@ end
 local lastStamp = 0
 
 -- Milliseconds on the server clock, strictly increasing on this client.
--- Every client shares the server clock, so stamps order the same everywhere.
+-- Clients agree on the clock only to within a few seconds, so a stamp is
+-- also always later than any stamp this client has seen from someone else
+-- (ns.Witness): something done in answer to a change never sorts before it.
+local function clock()
+	return GetServerTime() * 1000 + math.floor((GetTime() % 1) * 1000)
+end
+
 function ns.Stamp()
-	local stamp = GetServerTime() * 1000 + math.floor((GetTime() % 1) * 1000)
+	local stamp = clock()
 	if stamp <= lastStamp then
 		stamp = lastStamp + 1
 	end
 	lastStamp = stamp
 	return stamp
+end
+
+-- Notes a stamp received from another player. Stamps far in the future are
+-- not followed, so one badly wrong clock cannot drag everyone along.
+function ns.Witness(stamp)
+	if type(stamp) == "number" and stamp > lastStamp and stamp < clock() + 600000 then
+		lastStamp = stamp
+	end
 end
 
 function ns.Trim(text)
@@ -311,11 +369,13 @@ local function initDB()
 	settings.theme = settings.theme or "persona"
 	settings.opacity = settings.opacity or 100
 	if settings.badge == nil then settings.badge = true end
+	if settings.unitMenu == nil then settings.unitMenu = true end
 
 	local char = PersonaCharDB
 	char.scenes = char.scenes or {}
 	char.invites = char.invites or {}
 	char.drafts = char.drafts or {}
+	char.linked = char.linked or {}
 	char.ui = char.ui or {}
 
 	ns.account = account

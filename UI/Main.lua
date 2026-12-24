@@ -86,7 +86,20 @@ local function sceneMenu(scene)
 	if mine == "in" and not scene.archived then
 		items[#items + 1] = { text = "Invite someone...", func = function() UI.InviteDialog(scene) end }
 	end
+	items[#items + 1] = { text = "Spin off a new scene...", func = function() UI.SpinoffDialog(scene) end }
 	items[#items + 1] = { text = "Export...", func = function() UI.ExportDialog(scene) end }
+	local parent, parentTitle, children = ns.Proto.Lineage(scene)
+	if parent or parentTitle or #children > 0 then
+		items[#items + 1] = { separator = true }
+		if parent then
+			items[#items + 1] = { text = "Continues: " .. F.Escape(parent.title), func = function() UI.Select(parent.id) end }
+		elseif parentTitle then
+			items[#items + 1] = { text = "Continues: " .. F.Escape(parentTitle), disabled = true }
+		end
+		for _, child in ipairs(children) do
+			items[#items + 1] = { text = "Continued in: " .. F.Escape(child.title), func = function() UI.Select(child.id) end }
+		end
+	end
 	items[#items + 1] = { separator = true }
 	if mine == "in" then
 		items[#items + 1] = {
@@ -367,6 +380,10 @@ local function refreshHeader()
 	elseif scene.archived then
 		badge = "|cff" .. F.C.gold .. "Archived|r   "
 	end
+	local _, parentTitle = ns.Proto.Lineage(scene)
+	if parentTitle then
+		badge = badge .. "|cff" .. F.C.muted .. "Continues " .. F.Escape(parentTitle) .. "|r   "
+	end
 	header.desc:SetText(badge .. F.Escape((scene.desc:gsub("%s+", " "))))
 	header.invite:SetDisabled(mine ~= "in" or scene.archived)
 	header.members:SetActive(not ns.db.ui.hideMembers)
@@ -400,22 +417,39 @@ local function presenceRow(index)
 	row.char:SetPoint("TOPLEFT", 24, -19)
 	row.char:SetPoint("RIGHT", -6, 0)
 	row.char:SetWordWrap(false)
+	UI.Tip(row, nil, nil)
 	row:SetScript("OnClick", function(self)
 		local scene = UI.scene
 		if not scene or not self.full or self.full == ns.me then
 			return
 		end
-		if scene.owner == ns.me and Store.Mine(scene) == "in" then
-			local full = self.full
-			UI.ShowMenu({
-				{ text = F.Escape(ns.Short(full)), title = true },
-				{ text = "Remove from scene", color = "e66666", func = function()
+		local full = self.full
+		local state = Store.State(scene, full)
+		local owner = scene.owner == ns.me and Store.Mine(scene) == "in"
+		local items = { { text = F.Escape(ns.Short(full)), title = true } }
+		items[#items + 1] = { text = "Invite to another scene...", func = function() UI.InviteMenu(full) end }
+		if state == "inv" and Store.Mine(scene) == "in" and not ns.Proto.User(full) then
+			items[#items + 1] = { text = "Whisper a link to Persona", func = function()
+				if ns.Proto.SendLink(full) then
+					ns.Print("Sent " .. F.Escape(ns.Short(full)) .. " a whisper saying where to get Persona.")
+				end
+			end }
+		end
+		if owner then
+			items[#items + 1] = { separator = true }
+			if state == "inv" then
+				items[#items + 1] = { text = "Cancel invitation", color = "e66666", func = function()
+					ns.Proto.Kick(scene, full)
+				end }
+			else
+				items[#items + 1] = { text = "Remove from scene", color = "e66666", func = function()
 					UI.Confirm("Remove " .. F.Escape(ns.Short(full)) .. " from this scene?", "Remove", function()
 						ns.Proto.Kick(scene, full)
 					end)
-				end },
-			})
+				end }
+			end
 		end
+		UI.ShowMenu(items)
 	end)
 	presence.rows[index] = row
 	return row
@@ -473,6 +507,35 @@ local function refreshPresence()
 			else
 				row.char:SetText("|cff5c584foffline|r")
 			end
+			-- While their copy of the story differs from ours, say so instead.
+			local sync = ns.Proto.SyncState(scene, entry.full)
+			local who = F.Escape(ns.Short(entry.full))
+			if not sync then
+				row.tipTitle, row.tipBody = nil, nil
+			elseif sync.kind == "sending" then
+				row.char:SetText("|cff" .. F.C.gold .. "sending " .. sync.done .. " / " .. sync.total .. "|r")
+				row.tipTitle = "Sending the story"
+				row.tipBody = "You are sending " .. who .. " posts they are missing: " .. sync.done .. " of " .. sync.total
+					.. " so far. The game limits how fast addons may send, so a long story takes a while. Other scenes being sent at the same time share that limit."
+			elseif sync.kind == "receiving" then
+				row.char:SetText("|cff" .. F.C.gold .. "receiving " .. sync.done .. " / " .. sync.total .. "|r")
+				row.tipTitle = "Receiving the story"
+				row.tipBody = who .. " is sending you posts you are missing: " .. sync.done .. " of " .. sync.total .. " so far."
+			else
+				local text, body = "catching up", "Your copies of this scene differ. Persona compares them about once a minute and sends whatever is missing."
+				if sync.theirs and sync.theirs < sync.mine then
+					text = "has " .. sync.theirs .. " of " .. sync.mine .. " posts"
+					body = who .. " has " .. sync.theirs .. " of your " .. sync.mine .. " posts. The rest is waiting its turn to be sent."
+				elseif sync.theirs and sync.theirs > sync.mine then
+					text = "has " .. (sync.theirs - sync.mine) .. " more posts"
+					body = who .. " has " .. (sync.theirs - sync.mine) .. " posts you do not have yet. They are waiting their turn to be sent."
+				end
+				row.char:SetText("|cff" .. F.C.gold .. text .. "|r")
+				row.tipTitle, row.tipBody = "Not in sync yet", body
+			end
+		end
+		if entry.invited or entry.full == ns.me then
+			row.tipTitle, row.tipBody = nil, nil
 		end
 		row:Show()
 	end
@@ -1113,6 +1176,12 @@ ns:On("TYPING", function(sceneId)
 end)
 
 ns:On("INVITES", scheduleRefresh)
+
+ns:On("SYNC", function(sceneId)
+	if frame and frame:IsShown() and UI.scene and UI.scene.id == sceneId then
+		refreshPresence()
+	end
+end)
 
 ns:On("CHARACTERS", function()
 	if frame and UI.scene then

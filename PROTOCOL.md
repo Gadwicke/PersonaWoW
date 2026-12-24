@@ -35,6 +35,13 @@ These are promises later versions must keep.
 or small whole numbers; values are strings (up to 512 bytes), numbers, booleans,
 or one nested table of the same; about 2 KB in total. Anything else is refused.
 
+Extra fields in use:
+
+| Where | Field | Meaning |
+|---|---|---|
+| Scene details | `sf` | Id of the scene this one continues (a spinoff) |
+| Scene details | `sn` | That scene's title when the spinoff was made |
+
 ## Transport
 
 - Hidden addon whispers (`C_ChatInfo.SendAddonMessage`, type `WHISPER`) under the
@@ -145,6 +152,7 @@ Two saved variables, both plain tables of text, numbers and booleans.
 | `invites` | Pending invitations |
 | `declined` | Invitations turned down |
 | `drafts` | Unsent text per scene and stream |
+| `linked` | Players offered or sent the "where to get Persona" whisper, and when |
 | `ui` | Window position and layout |
 | `identity` | The name these records were saved under |
 
