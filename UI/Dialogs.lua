@@ -29,8 +29,9 @@ local function nameList(ids, most)
 	return text
 end
 
--- `options` is for new scenes only: { invite = { ids }, from = scene }.
--- With `from` the new scene continues that one and its members are invited.
+-- `options` is for new scenes only: { invite = { ids }, from = scene, circle = circle }.
+-- With `from` the new scene continues that one and its members are invited;
+-- with `circle` it is started for that circle.
 function UI.SceneDialog(scene, options)
 	local d = sceneDialog
 	if not d then
@@ -95,6 +96,13 @@ function UI.SceneDialog(scene, options)
 		note = "Continues " .. F.Escape(from.title) .. "."
 		if #invite > 0 then
 			note = note .. " Invites " .. nameList(invite, 3) .. "."
+		end
+	elseif options and options.circle then
+		note = "For " .. F.Escape(options.circle.name) .. "."
+		if #invite > 0 then
+			note = note .. " Invites " .. nameList(invite, 3) .. "."
+		elseif options.circle.kind == "guild" then
+			note = note .. " Nobody else in the guild is online with Persona right now."
 		end
 	elseif #invite > 0 then
 		note = "Invites " .. nameList(invite, 3) .. "."
@@ -224,8 +232,9 @@ function UI.InviteTo(scene, full)
 	return ok
 end
 
--- A menu of the scenes someone can be invited to.
-function UI.InviteMenu(full)
+-- A menu of the scenes, and unless `scenesOnly` the circles, someone can be
+-- invited to.
+function UI.InviteMenu(full, scenesOnly)
 	local items = { { text = "Invite " .. F.Escape(ns.Short(full)) .. " to", title = true } }
 	for _, scene in ipairs(ns.Proto.InviteTargets(full)) do
 		local text = F.Escape(scene.title)
@@ -238,6 +247,13 @@ function UI.InviteMenu(full)
 		items[#items + 1] = { separator = true }
 	end
 	items[#items + 1] = { text = "A new scene...", func = function() UI.SceneDialog(nil, { invite = { full } }) end }
+	if not scenesOnly and UI.CircleInviteItems then
+		items[#items + 1] = { separator = true }
+		items[#items + 1] = { text = "Circles", title = true }
+		for _, item in ipairs(UI.CircleInviteItems(full)) do
+			items[#items + 1] = item
+		end
+	end
 	UI.ShowMenu(items)
 end
 

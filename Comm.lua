@@ -110,6 +110,26 @@ function Comm.Send(target, packet, prio, callback)
 	end
 end
 
+-- Sends a packet to everyone online in the guild, over the guild's hidden
+-- addon channel.
+function Comm.Broadcast(packet, prio)
+	local body = encode(packet)
+	prio = prio or "NORMAL"
+	if #body <= 255 then
+		ChatThrottleLib:SendAddonMessage(prio, PREFIX, body, "GUILD")
+		return
+	end
+	local sid = nextStreamId()
+	local pos, length = 1, #body
+	while pos <= length do
+		local chunk = body:sub(pos, pos + PART - 1)
+		local finish = pos + PART > length
+		local control = (pos == 1) and FIRST or (finish and LAST or MIDDLE)
+		pos = pos + PART
+		ChatThrottleLib:SendAddonMessage(prio, PREFIX, control .. sid .. chunk, "GUILD")
+	end
+end
+
 -- Sends immediately, bypassing the throttle. Only for the farewell at logout,
 -- when queued messages would never leave.
 function Comm.SendNow(target, packet)
@@ -119,17 +139,20 @@ function Comm.SendNow(target, packet)
 	end
 end
 
-local function deliver(sender, body)
+-- Packets from the guild channel are announced separately: only the few
+-- kinds meant for it are ever acted on.
+local function deliver(sender, body, guild)
 	local packet = decode(body)
 	if type(packet) == "table" and type(packet.k) == "string" then
-		ns:Fire("PACKET", sender, packet)
+		ns:Fire(guild and "PACKET_GUILD" or "PACKET", sender, packet)
 	end
 end
 
 local function onAddonMessage(prefix, text, channel, sender)
-	if prefix ~= PREFIX or channel ~= "WHISPER" or type(text) ~= "string" or text == "" then
+	if prefix ~= PREFIX or (channel ~= "WHISPER" and channel ~= "GUILD") or type(text) ~= "string" or text == "" then
 		return
 	end
+	local guild = channel == "GUILD"
 	sender = ns.Full(sender)
 	if not sender or sender == ns.me then
 		return
@@ -137,11 +160,11 @@ local function onAddonMessage(prefix, text, channel, sender)
 
 	local control = text:sub(1, 1)
 	if control ~= FIRST and control ~= MIDDLE and control ~= LAST then
-		deliver(sender, text)
+		deliver(sender, text, guild)
 		return
 	end
 
-	local key = sender .. text:sub(2, 3)
+	local key = (guild and "G\1" or "") .. sender .. text:sub(2, 3)
 	local chunk = text:sub(4)
 	local stream = incoming[key]
 	if control == FIRST then
@@ -159,7 +182,7 @@ local function onAddonMessage(prefix, text, channel, sender)
 	end
 	if control == LAST then
 		incoming[key] = nil
-		deliver(sender, table.concat(stream.parts))
+		deliver(sender, table.concat(stream.parts), guild)
 	end
 end
 

@@ -1,4 +1,5 @@
--- UnitMenu: "Invite to scene" in the game's right-click player menus.
+-- UnitMenu: "Invite to scene" and "Invite to circle" in the game's
+-- right-click player menus.
 
 local _, ns = ...
 
@@ -44,6 +45,19 @@ local function onMenu(owner, root, context)
 	end
 	invite:CreateButton("A new scene...", function()
 		UI.SceneDialog(nil, { invite = { id } })
+	end)
+	local circleMenu = root:CreateButton("Invite to circle")
+	for _, circle in ipairs(ns.Circles.InviteTargets(id)) do
+		local text = circle.name
+		if ns.Circles.State(circle, id) == "inv" then
+			text = text .. " (invite again)"
+		end
+		circleMenu:CreateButton(F.Escape(text), function()
+			UI.CircleInvite(circle, id)
+		end)
+	end
+	circleMenu:CreateButton("A new circle...", function()
+		UI.CircleDialog(nil, nil, id)
 	end)
 end
 

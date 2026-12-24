@@ -38,6 +38,14 @@ messages.
 - Rename, describe, archive or leave a scene; remove members.
 - An advisory turn order, typing indicators and delivery ticks.
 
+**Circles**
+- A circle is a group that outlasts a scene: the people you write with, a
+  community, or a guild. Start a scene for a circle and its members are invited
+  together.
+- Invite-only circles with organizers who invite, remove and edit.
+- A guild circle follows the guild roster, with the guild's upper ranks as
+  organizers, and reaches guildmates the moment they are online.
+
 **Writing**
 - Two streams per scene: the in-character story and an out-of-character side
   panel, each with its own draft and unread marker.
@@ -71,6 +79,7 @@ messages.
 | Command | What it does |
 |---|---|
 | `/persona` or `/prp` | Open or close the window |
+| `/persona circles` | Open your circles |
 | `/persona options` | Themes, fonts, opacity, tooltip badge |
 | `/persona mini` | Switch to the minified strip |
 | `/persona edit` | Move the strip and pop-up in Edit Mode |
@@ -98,6 +107,8 @@ messages.
   invitations to friends, guild members, your group and people you already write
   with.
 - **What is sent, and to whom.** Scene content goes only to that scene's members.
+  A circle's member list goes only to its members. In a guild, Persona tells
+  guildmates' copies of the addon that you use it.
   With the tooltip badge on, Persona also quietly asks players you mouse over
   whether they use it; turn the badge off in the options to stop that.
 - **No image uploads.** Addons cannot transfer files, so portraits are chosen from
@@ -108,9 +119,8 @@ messages.
 
 ## Roadmap
 
-- **Next:** circles for guilds and communities, so a group can share scenes
-  without inviting everyone one by one.
-- **Then:** organizer tools: events, signups, calendar entries and group invites.
+- **Next:** organizer tools for circles: events, signups, calendar entries and
+  group invites.
 
 The full plan is in [ROADMAP.md](ROADMAP.md); what has shipped is in
 [CHANGELOG.md](CHANGELOG.md). How copies of Persona talk to each other, and what

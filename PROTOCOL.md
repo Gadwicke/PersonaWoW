@@ -4,7 +4,8 @@ How copies of Persona talk to each other, what they store, and the rules that
 keep different versions working together. This is a reference for contributors
 and for anyone writing a tool that reads Persona's data.
 
-Current protocol version: **2**. Oldest version still accepted: **1**.
+Current protocol version: **3**. Oldest version still accepted: **1**.
+Version 3 added circles; a copy on version 1 or 2 ignores everything about them.
 
 ## Compatibility rules
 
@@ -41,6 +42,8 @@ Extra fields in use:
 |---|---|---|
 | Scene details | `sf` | Id of the scene this one continues (a spinoff) |
 | Scene details | `sn` | That scene's title when the spinoff was made |
+| Scene details | `ci` | Id of the circle the scene was started for |
+| Scene details | `cn` | That circle's name when the scene was made |
 
 ## Transport
 
@@ -52,6 +55,8 @@ Extra fields in use:
 - A packet is split into parts of up to 252 bytes. Each part starts with a
   control byte (first, middle or last) and a two-character stream id.
 - Every packet has a kind, `k`.
+- Guild circles also use the guild's hidden addon channel (type `GUILD`), with the
+  same prefix and the same splitting. Only `ghi` and `gc` are accepted from it.
 
 ## Identities
 
@@ -66,7 +71,7 @@ Stamps are milliseconds on the server clock.
 
 | Kind | Purpose | Main fields |
 |---|---|---|
-| `hi` | Presence and a summary of shared scenes | `v`, `mv`, `av` (addon version), `q` (reply wanted), `sc` (scene id to `{ h, m, c }`: message hash, details hash, current character), `pi` (pending invitation ids) |
+| `hi` | Presence and a summary of shared scenes and circles | `v`, `mv`, `av` (addon version), `q` (reply wanted), `sc` (scene id to `{ h, m, n, c }`: message hash, details hash, message count, current character), `pi` (pending invitation ids), `ci` (circle id to `{ h, t }`: fingerprint, stamp of the latest change held), `pc` (pending circle invitation ids) |
 | `bye` | Going offline | |
 | `inv` | Invitation to a scene | `s` (scene details), `v`, `mv` |
 | `dec` | Invitation declined | `s` (scene id) |
@@ -82,6 +87,12 @@ Stamps are milliseconds on the server clock.
 | `pf` | A character's profile | `s`, `n`, `p` (profile or `false`) |
 | `who` | "Do you use Persona?" (tooltip badge) | `v`, `mv` |
 | `iam` | Answer to `who` | `v`, `mv` |
+| `cinv` | Invitation to a circle | `c` (the whole circle record), `v`, `mv` |
+| `cdec` | Circle invitation declined | `c` (circle id) |
+| `cmeta` | A circle record, or the part of it that changed | `c` (circle record) |
+| `ghi` | Guild channel: "I use Persona" | `v`, `mv`, `av`, `g` (guild circle id), `mt` (stamp of the settings held), `q` (reply wanted) |
+| `gc` | Guild channel: the guild circle's settings | `c` (guild circle settings) |
+| `gh` | Whispered answer to a `ghi` that wanted a reply | `v`, `mv`, `g`, `mt` |
 
 Packets about a scene are only acted on when both players are current members of
 it, apart from invitations.
@@ -101,6 +112,40 @@ it, apart from invitations.
 | `z` | Extra fields (rule 3) |
 
 For the details as a whole, and for each member entry, the later stamp wins.
+
+**Circle record** (`c` in `cinv` and `cmeta`)
+
+| Field | Meaning |
+|---|---|
+| `id` | Circle id |
+| `mb` | Members: name to `{ s, t, j, r }` (state, stamp and joining stamp as for scenes; `r` is `org` for an organizer) |
+| `ti`, `de` | Name and description |
+| `cr`, `mt` | Created stamp; stamp of the last change to the name or description |
+| `z` | Extra fields (rule 3) |
+
+A `cmeta` may carry only some members, and may leave out `ti`, `de`, `cr`, `mt`
+and `z` together when the name and description did not change. For each member
+entry, and for the name and description as a whole, the later stamp wins.
+
+When two members greet each other and their fingerprints of a circle differ, the
+one holding the later change sends the entries newer than the other's latest
+stamp; if the stamps are equal both send the whole record. Someone who has left
+answers a record that still lists them with their own `out` entry.
+
+**Guild circle settings** (`c` in `gc`)
+
+| Field | Meaning |
+|---|---|
+| `id` | Circle id, derived from the guild's name so every member computes the same one |
+| `de` | Description |
+| `o` | Organizer rank: members of this guild rank index or above (0 is the guild master) are organizers |
+| `on` | Whether the circle has been set up |
+| `mt`, `by` | Stamp of the change and who made it |
+
+The later stamp wins, provided the roster says `by` may make the change: an
+organizer for the description, the guild master for `o` and for turning the
+circle off, and the guild master or the next rank for setting it up. A guild
+circle's members are the guild roster and are not stored or sent.
 
 **Message** (`m` in `msg`)
 
@@ -153,6 +198,9 @@ Two saved variables, both plain tables of text, numbers and booleans.
 | `declined` | Invitations turned down |
 | `drafts` | Unsent text per scene and stream |
 | `linked` | Players offered or sent the "where to get Persona" whisper, and when |
+| `circles` | Circle id to the circle. An invite-based one holds `kind` (`free`), `name`, `desc`, `created`, `metaTs`, `members` and `extra`; a guild's holds `kind` (`guild`), `name`, `desc`, `orank`, `on`, `metaTs` and `by` |
+| `circleInvites` | Pending invitations to circles |
+| `circleDeclined` | Circles turned down or left, and when |
 | `ui` | Window position and layout |
 | `identity` | The name these records were saved under |
 

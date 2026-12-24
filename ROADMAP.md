@@ -28,7 +28,7 @@ Released (0.2.0).
 
 ## 0.3: Invites
 
-In beta (0.3.0 beta 1).
+Released (0.3.0).
 
 - **Invite from menus.** Invite someone to a scene from Persona's own lists and
   cards, and from the game's right-click player menu.
@@ -39,6 +39,8 @@ In beta (0.3.0 beta 1).
 
 ## 0.4: Circles
 
+In beta (0.4.0 beta 1).
+
 Organizer tools need a notion of a group that outlasts a single scene.
 
 - **Circles.** A named group with members and organizers, kept in sync the same
@@ -46,8 +48,10 @@ Organizer tools need a notion of a group that outlasts a single scene.
 - **Guild circles.** Created from your guild; membership follows the roster and
   news reaches everyone online at once.
 - **Free circles.** Invite-based, for communities and groups that span guilds.
-- Find out whether in-game communities can be used directly, or only mirrored as
-  free circles.
+- **In-game communities** are not used directly: addons can read a community's
+  member list, but no hidden channel to a community is documented. A community is
+  mirrored as a free circle. Filling a circle from a community's member list is a possible later
+  addition.
 
 ## 0.5: Organizer tools
 
@@ -59,6 +63,7 @@ Organizer tools need a notion of a group that outlasts a single scene.
 ## Later, unscheduled
 
 - Search within a scene, scene notes, reactions.
+- Fill a circle from an in-game community's member list.
 - A Wago listing and translations.
 - Compacting archived scenes so saved data stays small.
 - Moving stories between Persona and other tools. Nothing is planned yet, but it

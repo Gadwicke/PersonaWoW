@@ -20,7 +20,9 @@ end
 --   PROTO_MIN: the oldest version it can still share scenes with.
 -- Version 2 added the rule that unknown extra fields on messages and scene
 -- details are kept and passed on, so later versions can add to them.
-ns.PROTO = 2
+-- Version 3 added circles; older copies ignore everything about them.
+ns.PROTO = 3
+ns.PROTO_CIRCLES = 3
 ns.PROTO_MIN = 1
 ns.PREFIX = "PersonaRP"
 
@@ -36,6 +38,7 @@ ns.LIMITS = {
 	bio = 400,
 	about = 1600, -- profile text pulled from Total RP 3
 	field = 90,
+	circle = 60,
 }
 
 -- ---------------------------------------------------------------------------
@@ -376,6 +379,9 @@ local function initDB()
 	char.invites = char.invites or {}
 	char.drafts = char.drafts or {}
 	char.linked = char.linked or {}
+	char.circles = char.circles or {}
+	char.circleInvites = char.circleInvites or {}
+	char.circleDeclined = char.circleDeclined or {}
 	char.ui = char.ui or {}
 
 	ns.account = account
@@ -404,6 +410,13 @@ local function migrateIdentity()
 			if msg.a == old then
 				msg.a = ns.me
 			end
+		end
+	end
+	for _, circle in pairs(db.circles) do
+		local members = circle.members
+		if members and members[old] and not members[ns.me] then
+			members[ns.me] = members[old]
+			members[old] = nil
 		end
 	end
 end

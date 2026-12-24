@@ -22,12 +22,14 @@ Comm.lua
 Social.lua
 Characters.lua
 Protocol.lua
+Circles.lua
 Format.lua
 
 UI\Widgets.lua
 UI\Theme.lua
 UI\MessageList.lua
 UI\Dialogs.lua
+UI\Circles.lua
 UI\Composer.lua
 UI\Main.lua
 UI\Mini.lua

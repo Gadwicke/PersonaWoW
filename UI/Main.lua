@@ -359,7 +359,11 @@ local function refreshSidebar()
 			end
 		end
 	end
+	if ns.db.ui.hideScenes and UI.CirclesWaiting and UI.CirclesWaiting() then
+		waiting = true
+	end
 	frame.scenesButton:SetLabel(waiting and "Scenes |cff" .. F.C.gold .. "*|r" or "Scenes")
+	sidebar.circles:SetLabel(UI.CirclesWaiting and UI.CirclesWaiting() and "Circles |cff" .. F.C.gold .. "*|r" or "Circles")
 	sidebar.hint:SetShown(#entries == 0)
 end
 
@@ -383,6 +387,10 @@ local function refreshHeader()
 	local _, parentTitle = ns.Proto.Lineage(scene)
 	if parentTitle then
 		badge = badge .. "|cff" .. F.C.muted .. "Continues " .. F.Escape(parentTitle) .. "|r   "
+	end
+	local extra = scene.extra
+	if type(extra) == "table" and type(extra.cn) == "string" and extra.cn ~= "" then
+		badge = badge .. "|cff" .. F.C.muted .. "For " .. F.Escape(extra.cn) .. "|r   "
 	end
 	header.desc:SetText(badge .. F.Escape((scene.desc:gsub("%s+", " "))))
 	header.invite:SetDisabled(mine ~= "in" or scene.archived)
@@ -427,7 +435,8 @@ local function presenceRow(index)
 		local state = Store.State(scene, full)
 		local owner = scene.owner == ns.me and Store.Mine(scene) == "in"
 		local items = { { text = F.Escape(ns.Short(full)), title = true } }
-		items[#items + 1] = { text = "Invite to another scene...", func = function() UI.InviteMenu(full) end }
+		items[#items + 1] = { text = "Invite to another scene...", func = function() UI.InviteMenu(full, true) end }
+		items[#items + 1] = { text = "Invite to a circle...", func = function() UI.CircleInviteMenu(full) end }
 		if state == "inv" and Store.Mine(scene) == "in" and not ns.Proto.User(full) then
 			items[#items + 1] = { text = "Whisper a link to Persona", func = function()
 				if ns.Proto.SendLink(full) then
@@ -863,14 +872,16 @@ local function build()
 	sideTitle:SetPoint("TOPLEFT", 10, -10)
 	sidebar.list = UI.ScrollArea(sidebar)
 	sidebar.list:SetPoint("TOPLEFT", 0, -28)
-	sidebar.list:SetPoint("BOTTOMRIGHT", 0, 90)
+	sidebar.list:SetPoint("BOTTOMRIGHT", 0, 116)
 	sidebar.hint = UI.Text(sidebar, "GameFontDisableSmall",
 		"No scenes yet.\n\nCreate one and invite the people you write with.")
 	sidebar.hint:SetPoint("TOPLEFT", 10, -36)
 	sidebar.hint:SetPoint("RIGHT", -10, 0)
 	sidebar.hint:SetWordWrap(true)
 	sidebar.new = UI.Button(sidebar, "New scene", SIDEBAR - 16, 24, function() UI.SceneDialog(nil) end)
-	sidebar.new:SetPoint("BOTTOMLEFT", 8, 60)
+	sidebar.new:SetPoint("BOTTOMLEFT", 8, 86)
+	sidebar.circles = UI.Button(sidebar, "Circles", SIDEBAR - 16, 22, function() UI.Circles() end)
+	sidebar.circles:SetPoint("BOTTOMLEFT", 8, 60)
 	sidebar.chars = UI.Button(sidebar, "Characters", SIDEBAR - 16, 22, UI.CharacterManager)
 	sidebar.chars:SetPoint("BOTTOMLEFT", 8, 34)
 	sidebar.options = UI.Button(sidebar, "Options", SIDEBAR - 16, 22, function() UI.Options() end)

@@ -132,6 +132,19 @@ ns:On("INVITE", function(_, sender, meta)
 		.. "\". Type /persona to answer.")
 end)
 
+ns:On("CIRCLE_INVITE", function(id, sender, meta)
+	chime()
+	UI.Toast("Circle invitation", F.Escape(ns.Short(sender)) .. " invited you to " .. F.Escape(meta.ti), function()
+		UI.Circles()
+	end)
+	ns.Print(F.Escape(ns.Short(sender)) .. " invited you to the circle \"" .. F.Escape(meta.ti)
+		.. "\". Type /persona circles to answer.")
+end)
+
+ns:On("CIRCLE_INVITES", function()
+	ns:Fire("INVITES")
+end)
+
 -- An invitation nobody answered: the player may not have the addon. Offered
 -- once per person; the member list keeps the option afterwards.
 ns:On("INVITE_ANSWER", function(full, sceneId, answer)
@@ -185,6 +198,8 @@ local function slash(input)
 		end
 	elseif command == "options" or command == "config" or command == "theme" or command == "style" then
 		UI.Options()
+	elseif command == "circles" or command == "circle" then
+		UI.Circles()
 	elseif command == "sync" then
 		if not UI.scene then
 			ns.Print("Open a scene first.")
@@ -212,7 +227,7 @@ local function slash(input)
 		end
 		ns.Print("Minimap button " .. (ns.settings.minimap.hide and "hidden" or "shown") .. ".")
 	else
-		ns.Print("Commands: /persona (open), /persona options (themes, fonts, tooltip badge), /persona mini, /persona edit (move the strip and pop-up), /persona font <size>, /persona sound, /persona toast, /persona minimap")
+		ns.Print("Commands: /persona (open), /persona circles, /persona options (themes, fonts, tooltip badge), /persona mini, /persona edit (move the strip and pop-up), /persona font <size>, /persona sound, /persona toast, /persona minimap")
 	end
 end
 

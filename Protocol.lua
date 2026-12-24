@@ -29,6 +29,19 @@ local pending = {} -- message id -> { scene, deadline }
 local locks = {} -- scene id -> { peer, at, out }
 local limits = {}
 local handlers = {}
+local quiet = {} -- packet kinds that say nothing about scenes or presence
+
+-- Extension points for Circles.lua.
+P.hiBuilders = {} -- fn(to, packet): adds to an outgoing hi
+P.hiReaders = {} -- fn(sender, packet): reads an incoming hi
+P.contactProviders = {} -- fn(known): adds people worth keeping in touch with
+
+-- Registers the handler for a kind of packet. A `quiet` kind only notes
+-- that the sender uses Persona.
+function P.On(kind, fn, isQuiet)
+	handlers[kind] = fn
+	quiet[kind] = isQuiet and true or nil
+end
 
 ns.peers = peers
 
@@ -175,7 +188,11 @@ local function buildHi(to, wantReply, light)
 	for id in pairs(ns.db.invites) do
 		invites[#invites + 1] = id
 	end
-	return { k = "hi", v = ns.PROTO, mv = ns.PROTO_MIN, av = ns.VERSION, q = wantReply and true or nil, sc = scenes, pi = invites }
+	local packet = { k = "hi", v = ns.PROTO, mv = ns.PROTO_MIN, av = ns.VERSION, q = wantReply and true or nil, sc = scenes, pi = invites }
+	for _, build in ipairs(P.hiBuilders) do
+		build(to, packet)
+	end
+	return packet
 end
 
 function P.Hello(to, wantReply, light)
@@ -251,11 +268,17 @@ handlers.hi = function(sender, t)
 			elseif state == "inv" and not theirInvites[id] and allow("inv:" .. id .. sender, 120) then
 				-- The invitation never reached them (they were offline).
 				Comm.Send(sender, { k = "inv", s = Store.Meta(scene), v = ns.PROTO, mv = ns.PROTO_MIN }, "NORMAL")
+			elseif state == "out" and entry ~= nil and allow("meta:" .. id .. sender, 60) then
+				-- They were removed while offline and have not heard.
+				P.SendMeta(scene, sender)
 			end
 		end
 	end
 	if presenceChanged then
 		ns:Fire("PRESENCE", sender)
+	end
+	for _, read in ipairs(P.hiReaders) do
+		read(sender, t)
 	end
 	if t.q then
 		P.Hello(sender, false)
@@ -278,15 +301,21 @@ local function heartbeat()
 			end
 		end
 	end
-	for full in pairs(known) do
+	-- People known only through a circle are kept in touch with less often
+	-- than scene partners: "slow".
+	for _, provide in ipairs(P.contactProviders) do
+		provide(known)
+	end
+	for full, pace in pairs(known) do
 		local p = peer(full)
+		local slow = pace == "slow"
 		if p.online then
-			if now - p.last > 150 then
+			if now - p.last > (slow and 420 or 150) then
 				setOffline(full)
-			elseif now - (p.sent or 0) > 60 then
+			elseif now - (p.sent or 0) > (slow and 180 or 60) then
 				P.Hello(full, true, true)
 			end
-		elseif now - (p.probe or -1000) > 300 then
+		elseif now - (p.probe or -1000) > (slow and 900 or 300) then
 			p.probe = now
 			P.Hello(full, true)
 		end
@@ -387,12 +416,17 @@ end
 
 -- Creates a scene. `options.invite` lists people to invite straight away;
 -- `options.from` is the scene this one continues, recorded so both can link
--- to each other.
+-- to each other; `options.circle` is the circle the scene is for.
 function P.CreateScene(title, desc, options)
 	local scene = Store.Create(title, desc)
 	local from = options and options.from
 	if from then
 		scene.extra = { sf = from.id, sn = from.title }
+	end
+	local circle = options and options.circle
+	if circle then
+		scene.extra = scene.extra or {}
+		scene.extra.ci, scene.extra.cn = circle.id, circle.name
 	end
 	local invited = {}
 	for _, full in ipairs(options and options.invite or {}) do
@@ -405,7 +439,7 @@ function P.CreateScene(title, desc, options)
 	-- sees who else was asked.
 	for _, full in ipairs(invited) do
 		sendInvite(scene, full)
-		if not from then
+		if not from and not circle then
 			watchAnswer(scene, full)
 		end
 	end
@@ -1406,6 +1440,11 @@ function P.User(id)
 	return users[id]
 end
 
+-- Records that someone uses Persona, learned outside a whisper.
+function P.NoteUser(id, version, minimum)
+	noteUser(id, tonumber(version), tonumber(minimum))
+end
+
 -- Quietly asks a player whether they run Persona (for the tooltip badge).
 -- People without the addon never see anything. Returns true if a question
 -- went out. Paced so a crowd cannot hold up real posts.
@@ -1425,6 +1464,7 @@ end
 
 ns:On("PACKET", function(sender, packet)
 	local announces = packet.k == "hi" or packet.k == "who" or packet.k == "iam" or packet.k == "inv"
+		or packet.k == "cinv" or packet.k == "gh"
 	noteUser(sender, announces and tonumber(packet.v) or nil, announces and tonumber(packet.mv) or nil)
 	if packet.k == "who" then
 		if ns.settings.badge and not ns.Social.IsIgnored(sender) and allow("iam:" .. sender, 30) then
@@ -1432,6 +1472,11 @@ ns:On("PACKET", function(sender, packet)
 		end
 		return
 	elseif packet.k == "iam" then
+		return
+	elseif quiet[packet.k] then
+		if P.Compatible(sender) then
+			handlers[packet.k](sender, packet)
+		end
 		return
 	end
 	local compatible, reason = P.Compatible(sender)

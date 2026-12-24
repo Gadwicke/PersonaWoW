@@ -100,11 +100,23 @@ local function build()
 			end
 		end
 	end
+
+	-- People in the same circle.
+	for _, circle in pairs(ns.db.circles or {}) do
+		local mine = circle.members and circle.members[ns.me]
+		if mine and mine.s == "in" then
+			for full, entry in pairs(circle.members) do
+				if entry.s == "in" then
+					set[full:lower()] = true
+				end
+			end
+		end
+	end
 	return set
 end
 
 -- True if the player is a friend, a Battle.net friend, a guild member, in your
--- group, or already writes with you in some scene.
+-- group, in one of your circles, or already writes with you in some scene.
 function Social.IsKnown(id)
 	local now = GetTime()
 	if not known or now - knownAt > 20 then
