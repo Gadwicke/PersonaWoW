@@ -527,7 +527,18 @@ handlers.meta = function(sender, t)
 		return
 	end
 	local state = Store.State(scene, sender)
-	if state ~= "in" and state ~= "inv" then
+	local newcomer = false
+	if scene.members[sender] == nil then
+		-- Someone this copy has never heard of: they may have joined while we
+		-- were away, with everyone who could have told us offline since. They
+		-- are believed if their list has them in the scene and holds our own
+		-- entry exactly as we do, which only a member's copy would.
+		local theirs, mine, me = meta.mb[sender], meta.mb[ns.me], scene.members[ns.me]
+		if not (theirs and theirs.s == "in" and mine and mine.s == "in" and mine.t == me.t) then
+			return
+		end
+		newcomer = true
+	elseif state ~= "in" and state ~= "inv" then
 		return
 	end
 	-- Someone we invited says they have joined. That always counts, even if
@@ -543,6 +554,10 @@ handlers.meta = function(sender, t)
 		end
 		ns:Fire("SCENE", scene.id)
 		ns:Fire("PRESENCE", sender)
+	end
+	if newcomer and Store.State(scene, sender) == "in" then
+		-- Now that we know them, compare stories.
+		P.Hello(sender, true)
 	end
 end
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1 (2026-12-24)
+
+- Fixed: a character returning to a scene could stay cut off from it. If
+  people had joined while that character was away, and they were the only
+  members online, it never learned of them: it saw nobody online, received
+  no posts, and they did not see it. It now catches up from them, within a
+  few minutes of logging in. Only the returning character needs the update.
+
 ## 0.3.0 (2026-12-24)
 
 - **Invite from right-click menus.** Right-click a player, a name in chat, or a
