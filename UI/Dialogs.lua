@@ -153,8 +153,12 @@ function UI.InviteDialog(scene)
 				return
 			end
 			d.link:Hide()
-			local ok, err = ns.Proto.Invite(d.scene, full)
-			if ok then
+			local ok, err, how = ns.Proto.Invite(d.scene, full)
+			if ok and how == "own" then
+				d.result:SetText("|cff73cc80Added " .. F.Escape(ns.Short(full))
+					.. ".|r Your own characters need no invitation.")
+				d.nameBox:SetText("")
+			elseif ok then
 				d.asked = full
 				d.result:SetText("|cff73cc80Invited " .. F.Escape(ns.Short(full))
 					.. ".|r They will see it when they are online.")
@@ -223,8 +227,10 @@ end
 
 -- Invites without a dialog (from menus), reporting in the chat window.
 function UI.InviteTo(scene, full)
-	local ok, err = ns.Proto.Invite(scene, full)
-	if ok then
+	local ok, err, how = ns.Proto.Invite(scene, full)
+	if ok and how == "own" then
+		ns.Print("Added " .. F.Escape(ns.Short(full)) .. " to \"" .. F.Escape(scene.title) .. "\".")
+	elseif ok then
 		ns.Print("Invited " .. F.Escape(ns.Short(full)) .. " to \"" .. F.Escape(scene.title) .. "\".")
 	else
 		ns.Print(err)
@@ -462,7 +468,7 @@ function UI.ShowCard(scene, msg)
 	d.initial:SetText(UI.Initial(name))
 	d.initial:SetTextColor(r, g, b)
 	d.trp:SetShown(TRP3_API ~= nil and TRP3_API.slash ~= nil and TRP3_API.slash.openProfile ~= nil)
-	d.invite:SetShown(msg.a ~= ns.me)
+	d.invite:SetShown(not ns.Store.IsOwn(msg.a))
 	d.invite:ClearAllPoints()
 	if d.trp:IsShown() then
 		d.invite:SetPoint("RIGHT", d.trp, "LEFT", -6, 0)

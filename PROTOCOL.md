@@ -4,8 +4,10 @@ How copies of Persona talk to each other, what they store, and the rules that
 keep different versions working together. This is a reference for contributors
 and for anyone writing a tool that reads Persona's data.
 
-Current protocol version: **3**. Oldest version still accepted: **1**.
+Current protocol version: **4**. Oldest version still accepted: **1**.
 Version 3 added circles; a copy on version 1 or 2 ignores everything about them.
+Version 4 added sitting in (see Identities); older copies ignore packets sent
+that way.
 
 ## Compatibility rules
 
@@ -66,6 +68,28 @@ and characters each have their own random id and never depend on a player's name
 for identity, only for authorship and membership.
 
 Stamps are milliseconds on the server clock.
+
+### Sitting in
+
+A player's characters share one copy of each scene. A character that is not a
+member of a scene may act there for one of the player's characters who is (the
+*seat*). Nothing in the scene's record changes: posts are authored by the seat
+and the member list is untouched.
+
+- Every packet sent on a seat's behalf carries `as` (the seat's name). A packet
+  about a scene gets it automatically; a `hi` sent for a seat lists only the
+  scenes used through that seat and carries no invitations or circles.
+- A receiver accepts `as` only if the seat named the sender beforehand. Each
+  `hi` a character sends under its own name carries `sb`: for every other
+  character of the player, two 32-bit hashes of the pair of names, printed as
+  one decimal string. The names themselves are not sent. A `hi` from an accepted
+  stand-in may carry `sb` for its seat too. A sender also passes if it was named
+  by another member who named the seat and was named by the seat in return.
+  Anything else with `as` is dropped.
+- Once accepted, the receiver treats the packet as coming from the seat and
+  sends what is meant for the seat to the stand-in instead, adding `to` (the
+  seat's name) so the stand-in knows which of its player's characters is meant.
+  That lasts until the seat goes offline or sends something itself.
 
 ## Packets
 
@@ -186,6 +210,10 @@ Two saved variables, both plain tables of text, numbers and booleans.
 | `selves` | Persona's own profile for each WoW character: `char:<name>` to `{ name, color, bio, profile }` |
 | `portraits` | Portraits chosen for identities owned by a profile addon |
 | `settings` | Options |
+| `scenes` | Scene id to the scene: the details above under longer names (`title`, `desc`, `owner`, `created`, `metaTs`, `archived`, `members`, `extra`) and `msgs` (message id to message, as above) |
+| `sceneState` | Per character, then per scene: `read` (what has been read in each stream) and `myChar` (who they write as) |
+| `mine` | The player's characters that have logged in with Persona: name to `{ class, at }` |
+| `siblings` | What each known member has said about their player's other characters: member name to a set of `sb` strings |
 
 `profile` is `{ title, race, class, age, currently }`.
 
@@ -193,7 +221,8 @@ Two saved variables, both plain tables of text, numbers and booleans.
 
 | Key | Contents |
 |---|---|
-| `scenes` | Scene id to the scene: the details above under longer names (`title`, `desc`, `owner`, `created`, `metaTs`, `archived`, `members`, `extra`), `msgs` (message id to message, as above), `read` and `myChar` |
+| `scenes` | Only in data from before scenes were shared by the account; moved to `PersonaDB.scenes` at login and merged with any copy already there |
+| `seats` | Scene id to the member character chosen to write as there, when several of the player's are in it |
 | `invites` | Pending invitations |
 | `declined` | Invitations turned down |
 | `drafts` | Unsent text per scene and stream |

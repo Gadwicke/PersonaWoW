@@ -370,7 +370,7 @@ function UI.CreateComposer(parent)
 		end
 		if UI.mode == "ic" then
 			local turn = ns.Proto.Turn(scene)
-			if turn == ns.me then
+			if turn == Store.Me(scene) then
 				self.status:SetText("|cff" .. F.C.gold .. "Your turn to post|r")
 				return
 			elseif turn then
@@ -436,6 +436,11 @@ function UI.CreateComposer(parent)
 		local text = ""
 		if not scene then
 			text = ""
+		elseif Store.Mine(scene) ~= "in" and ns.Proto.CanJoinOwn(scene) then
+			text = "Reading as " .. ns.Short(ns.me) .. ". To write here, choose \"Join as "
+				.. ns.Short(ns.me) .. "\" in the scene menu."
+		elseif Store.Mine(scene) == nil then
+			text = "This character is not in this scene."
 		elseif Store.Mine(scene) ~= "in" then
 			text = "You are no longer in this scene."
 		elseif scene.archived then
@@ -498,7 +503,7 @@ function UI.CreateComposer(parent)
 
 	function c:BeginEdit(msg)
 		local scene = UI.scene
-		if not scene or self.disabled or msg.a ~= ns.me or msg.d then
+		if not scene or self.disabled or msg.a ~= Store.Me(scene) or msg.d then
 			return
 		end
 		if self.editing then

@@ -97,9 +97,30 @@ end
 -- Presence
 -- ---------------------------------------------------------------------------
 
+-- The player's other characters whose place this one is taking in some
+-- scene: to this client they are as present as the character itself.
+local seats, seatsAt = {}, -1
+
+local function seated(full)
+	local now = GetTime()
+	if now ~= seatsAt then
+		seats, seatsAt = {}, now
+		for _, scene in pairs(Store.Scenes()) do
+			local me = Store.Me(scene)
+			if me ~= ns.me then
+				seats[me] = true
+			end
+		end
+	end
+	return seats[full] or false
+end
+
 function P.IsOnline(full)
 	if full == ns.me then
 		return true
+	end
+	if Store.IsOwn(full) then
+		return seated(full)
 	end
 	local p = peers[full]
 	return p and p.online or false
@@ -107,7 +128,7 @@ end
 
 -- The character a member is playing in a scene: { name, color, icon, bio } or nil.
 function P.CharOf(scene, full)
-	if full == ns.me then
+	if full == Store.Me(scene) then
 		return Chars.Resolve(Chars.KeyFor(scene))
 	end
 	local p = peers[full]
@@ -120,7 +141,7 @@ local function recheckPending()
 		local anyone = false
 		if scene then
 			for full, member in pairs(scene.members) do
-				if full ~= ns.me and member.s == "in" and P.IsOnline(full) then
+				if not Store.IsOwn(full) and member.s == "in" and P.IsOnline(full) then
 					anyone = true
 					break
 				end
@@ -146,6 +167,7 @@ end
 
 local function setOffline(full)
 	local p = peers[full]
+	Comm.Unroute(full)
 	if p and p.online then
 		p.online = false
 		p.typing = {}
@@ -158,7 +180,7 @@ end
 local function targets(scene, everyone)
 	local out = {}
 	for full, entry in pairs(scene.members) do
-		if full ~= ns.me and entry.s == "in" and (everyone or P.IsOnline(full)) then
+		if not Store.IsOwn(full) and entry.s == "in" and (everyone or P.IsOnline(full)) then
 			out[#out + 1] = full
 		end
 	end
@@ -173,10 +195,32 @@ end
 -- Heartbeat
 -- ---------------------------------------------------------------------------
 
-local function buildHi(to, wantReply, light)
+-- The characters this player speaks as to `to`: this one, and any of their
+-- others it is sitting in for in a scene shared with `to`. A character that
+-- only sits in never greets under its own name.
+local function identities(to)
+	local out, seen = {}, {}
+	for _, scene in pairs(Store.Scenes()) do
+		local state = Store.State(scene, to)
+		if Store.Mine(scene) == "in" and (state == "in" or state == "inv") then
+			local me = Store.Me(scene)
+			if not seen[me] then
+				seen[me] = true
+				out[#out + 1] = me
+			end
+		end
+	end
+	if #out == 0 then
+		out[1] = ns.me
+	end
+	return out
+end
+
+local function buildHi(to, wantReply, light, as)
+	as = as or ns.me
 	local scenes = {}
 	for id, scene in pairs(Store.Scenes()) do
-		if Store.BothIn(scene, to) then
+		if Store.BothIn(scene, to) and Store.Me(scene) == as then
 			local entry = { h = Store.TotalHash(scene), m = Store.MetaHash(scene), n = Store.Count(scene) }
 			if not light then
 				entry.c = Chars.Presence(scene)
@@ -184,20 +228,37 @@ local function buildHi(to, wantReply, light)
 			scenes[id] = entry
 		end
 	end
+	local packet = { k = "hi", v = ns.PROTO, mv = ns.PROTO_MIN, av = ns.VERSION, q = wantReply and true or nil, sc = scenes }
+	if as ~= ns.me then
+		packet.as = as
+		packet.sb = Comm.Siblings(as)
+		return packet
+	end
 	local invites = {}
 	for id in pairs(ns.db.invites) do
 		invites[#invites + 1] = id
 	end
-	local packet = { k = "hi", v = ns.PROTO, mv = ns.PROTO_MIN, av = ns.VERSION, q = wantReply and true or nil, sc = scenes, pi = invites }
+	packet.pi = invites
+	if ns.settings.shareScenes ~= false then
+		local siblings = Comm.Siblings()
+		packet.sb = #siblings > 0 and siblings or nil
+	end
 	for _, build in ipairs(P.hiBuilders) do
 		build(to, packet)
 	end
 	return packet
 end
 
-function P.Hello(to, wantReply, light)
+-- Greets someone, as `as` or else as every character this player is to them.
+function P.Hello(to, wantReply, light, as)
 	peer(to).sent = GetTime()
-	Comm.Send(to, buildHi(to, wantReply, light), "NORMAL")
+	if as then
+		Comm.Send(to, buildHi(to, wantReply, light, as), "NORMAL")
+		return
+	end
+	for _, me in ipairs(identities(to)) do
+		Comm.Send(to, buildHi(to, wantReply, light, me), "NORMAL")
+	end
 end
 
 function P.SendMeta(scene, to)
@@ -216,6 +277,12 @@ end
 
 handlers.hi = function(sender, t)
 	local p = peer(sender)
+	-- Which of this player's characters the greeting is for.
+	local acting = t.to or ns.me
+	if t.sb ~= nil then
+		-- From the member, or from a character already accepted in their place.
+		Comm.NoteSiblings(sender, t.sb)
+	end
 	local listed = type(t.sc) == "table" and t.sc or {}
 	local theirInvites = {}
 	if type(t.pi) == "table" then
@@ -226,7 +293,7 @@ handlers.hi = function(sender, t)
 
 	local presenceChanged = false
 	for id, scene in pairs(Store.Scenes()) do
-		if Store.Mine(scene) == "in" then
+		if Store.Mine(scene) == "in" and Store.Me(scene) == acting then
 			if not scene.members[sender] then
 				-- An invitation typed with different capitalisation than the
 				-- character's real name: move it to the real name.
@@ -277,11 +344,13 @@ handlers.hi = function(sender, t)
 	if presenceChanged then
 		ns:Fire("PRESENCE", sender)
 	end
-	for _, read in ipairs(P.hiReaders) do
-		read(sender, t)
+	if t.as == nil and acting == ns.me then
+		for _, read in ipairs(P.hiReaders) do
+			read(sender, t)
+		end
 	end
 	if t.q then
-		P.Hello(sender, false)
+		P.Hello(sender, false, nil, acting)
 	end
 end
 
@@ -329,7 +398,7 @@ function P.Refresh(scene)
 		return
 	end
 	for full, entry in pairs(scene.members) do
-		if full ~= ns.me and (entry.s == "in" or entry.s == "inv") and not P.IsOnline(full) then
+		if not Store.IsOwn(full) and (entry.s == "in" or entry.s == "inv") and not P.IsOnline(full) then
 			if allow("probe:" .. full, 60) then
 				peer(full).probe = GetTime()
 				P.Hello(full, true)
@@ -356,7 +425,7 @@ local function canInvite(scene, full)
 	if scene.archived then
 		return false, "This scene is archived."
 	end
-	if full == ns.me then
+	if full == Store.Me(scene) then
 		return false, "You are already in this scene."
 	end
 	if Store.State(scene, full) == "in" then
@@ -372,6 +441,14 @@ local function canInvite(scene, full)
 		return false, "This scene is full."
 	end
 	return true
+end
+
+-- One of the player's own characters goes straight in: there is nobody to
+-- ask. They start with the story so far marked as read.
+local function addOwn(scene, full)
+	Store.SetMember(scene, full, "in")
+	Store.MarkRead(scene, "ic", full)
+	Store.MarkRead(scene, "ooc", full)
 end
 
 -- What became of an invitation a few seconds on: "yes" (they run Persona),
@@ -406,10 +483,78 @@ function P.Invite(scene, full)
 	if not ok then
 		return false, err
 	end
+	if Store.IsOwn(full) then
+		addOwn(scene, full)
+		broadcastMeta(scene, false)
+		ns:Fire("SCENE", scene.id)
+		return true, nil, "own"
+	end
 	Store.SetMember(scene, full, "inv")
 	broadcastMeta(scene, false)
 	sendInvite(scene, full)
 	watchAnswer(scene, full)
+	ns:Fire("SCENE", scene.id)
+	return true
+end
+
+-- Chooses which of the player's member characters this one writes as in a
+-- scene, when more than one of them is in it.
+function P.SetSeat(scene, full)
+	local old = Store.Me(scene)
+	if old == ns.me or old == full or Store.State(scene, full) ~= "in" or not Store.IsOwn(full) or full == ns.me then
+		return false
+	end
+	local others = targets(scene, false)
+	ns.db.seats = ns.db.seats or {}
+	ns.db.seats[scene.id] = full
+	seatsAt = -1
+	if not P.IsOnline(old) then
+		-- Nothing else is using the old one: it goes offline for the others.
+		for _, to in ipairs(others) do
+			Comm.SendNow(to, { k = "bye", as = old })
+		end
+	end
+	for _, to in ipairs(targets(scene, true)) do
+		P.Hello(to, true, nil, full)
+	end
+	ns:Fire("SCENE", scene.id)
+	ns:Fire("PRESENCE", full)
+	return true
+end
+
+-- Whether this character can step into a scene that another character of
+-- the player's is in. Returns true and that character.
+function P.CanJoinOwn(scene)
+	if Store.State(scene, ns.me) == "in" or scene.archived then
+		return false
+	end
+	local other = Store.OwnIn(scene)
+	if not other then
+		return false
+	end
+	local count = 0
+	for _, entry in pairs(scene.members) do
+		if entry.s ~= "out" then
+			count = count + 1
+		end
+	end
+	if count >= 40 then
+		return false
+	end
+	return true, other
+end
+
+-- Joins a scene on the strength of another of the player's characters
+-- being in it: no invitation is needed between your own characters.
+function P.JoinOwn(scene)
+	if not P.CanJoinOwn(scene) then
+		return false
+	end
+	addOwn(scene, ns.me)
+	broadcastMeta(scene, true)
+	for _, full in ipairs(targets(scene, true)) do
+		P.Hello(full, true)
+	end
 	ns:Fire("SCENE", scene.id)
 	return true
 end
@@ -431,8 +576,12 @@ function P.CreateScene(title, desc, options)
 	local invited = {}
 	for _, full in ipairs(options and options.invite or {}) do
 		if canInvite(scene, full) and Store.State(scene, full) ~= "inv" then
-			Store.SetMember(scene, full, "inv")
-			invited[#invited + 1] = full
+			if Store.IsOwn(full) then
+				addOwn(scene, full)
+			else
+				Store.SetMember(scene, full, "inv")
+				invited[#invited + 1] = full
+			end
 		end
 	end
 	-- Everyone is listed before the first invitation leaves, so each person
@@ -451,7 +600,7 @@ end
 function P.Others(scene)
 	local out = {}
 	for _, full in ipairs(Store.Members(scene, "in")) do
-		if full ~= ns.me then
+		if full ~= Store.Me(scene) then
 			out[#out + 1] = full
 		end
 	end
@@ -567,7 +716,8 @@ handlers.meta = function(sender, t)
 		-- were away, with everyone who could have told us offline since. They
 		-- are believed if their list has them in the scene and holds our own
 		-- entry exactly as we do, which only a member's copy would.
-		local theirs, mine, me = meta.mb[sender], meta.mb[ns.me], scene.members[ns.me]
+		local self = Store.Me(scene)
+		local theirs, mine, me = meta.mb[sender], meta.mb[self], scene.members[self]
 		if not (theirs and theirs.s == "in" and mine and mine.s == "in" and mine.t == me.t) then
 			return
 		end
@@ -644,16 +794,17 @@ function P.Leave(scene)
 		return
 	end
 	local others = targets(scene, true)
-	if scene.owner == ns.me then
+	local me = Store.Me(scene)
+	if scene.owner == me then
 		-- Hand the scene to the longest-standing remaining member.
 		for _, full in ipairs(Store.Members(scene, "in")) do
-			if full ~= ns.me then
+			if full ~= me then
 				Store.SetDetails(scene, nil, nil, nil, full)
 				break
 			end
 		end
 	end
-	Store.SetMember(scene, ns.me, "out")
+	Store.SetMember(scene, me, "out")
 	local meta = { k = "meta", s = Store.Meta(scene) }
 	for _, full in ipairs(others) do
 		Comm.Send(full, meta, "NORMAL")
@@ -663,7 +814,7 @@ function P.Leave(scene)
 end
 
 function P.Kick(scene, full)
-	if scene.owner ~= ns.me or full == ns.me then
+	if scene.owner ~= Store.Me(scene) or full == Store.Me(scene) then
 		return
 	end
 	local state = Store.State(scene, full)
@@ -676,7 +827,7 @@ function P.Kick(scene, full)
 end
 
 function P.SetDetails(scene, title, desc, archived)
-	if scene.owner ~= ns.me or Store.Mine(scene) ~= "in" then
+	if scene.owner ~= Store.Me(scene) or Store.Mine(scene) ~= "in" then
 		return
 	end
 	Store.SetDetails(scene, title, desc, archived)
@@ -686,6 +837,9 @@ end
 
 function P.DeleteLocal(sceneId)
 	local scene = Store.Get(sceneId)
+	if scene and Store.OwnIn(scene) then
+		return false -- another of the player's characters still uses this copy
+	end
 	if scene and Store.Mine(scene) == "in" then
 		P.Leave(scene)
 	end
@@ -728,7 +882,7 @@ function P.Post(scene, mode, text, charKey)
 	if Store.Mine(scene) ~= "in" or scene.archived then
 		return nil
 	end
-	local msg = { id = ns.NewId(10), m = mode, a = ns.me, t = ns.Stamp(), r = 0, x = text }
+	local msg = { id = ns.NewId(10), m = mode, a = Store.Me(scene), t = ns.Stamp(), r = 0, x = text }
 	if mode == "ic" then
 		local identity = Chars.Resolve(charKey)
 		if identity then
@@ -745,7 +899,7 @@ end
 
 local function revise(scene, id, change)
 	local current = scene.msgs[id]
-	if not current or current.a ~= ns.me or current.d then
+	if not current or current.a ~= Store.Me(scene) or current.d then
 		return
 	end
 	if Store.Mine(scene) ~= "in" or scene.archived then
@@ -793,7 +947,7 @@ end
 
 function P.Retry(scene, id)
 	local msg = scene.msgs[id]
-	if msg and msg.a == ns.me and not msg.ok then
+	if msg and msg.a == Store.Me(scene) and not msg.ok then
 		deliver(scene, msg)
 		ns:Fire("MSG", scene.id, msg, "state", false)
 	end
@@ -801,7 +955,7 @@ end
 
 -- nil (delivered or not ours), "sending", "failed" or "queued".
 function P.DeliveryState(msg)
-	if msg.a ~= ns.me or msg.ok then
+	if not Store.IsOwn(msg.a) or msg.ok then
 		return nil
 	end
 	if pending[msg.id] then
@@ -866,7 +1020,7 @@ handlers.ack = function(sender, t)
 		return
 	end
 	local msg = scene.msgs[t.i]
-	if msg and msg.a == ns.me and type(t.r) == "number" and t.r >= (msg.r or 0) then
+	if msg and msg.a == Store.Me(scene) and type(t.r) == "number" and t.r >= (msg.r or 0) then
 		if not msg.ok or pending[msg.id] then
 			msg.ok, msg.fail = true, nil
 			pending[msg.id] = nil
@@ -909,7 +1063,7 @@ end
 -- from starting the same exchange at once. One exchange runs per scene at a
 -- time so a late joiner is not sent the whole history by everyone.
 function P.StartSync(scene, to)
-	if ns.me > to then
+	if Store.Me(scene) > to then
 		return
 	end
 	if lockActive(locks[scene.id]) then
@@ -1047,7 +1201,7 @@ handlers.ivl = function(sender, t)
 			local mine = scene.msgs[id]
 			if not mine or (mine.r or 0) < rev then
 				want[#want + 1] = id
-			elseif mine.a == ns.me and (mine.r or 0) == rev and not mine.ok then
+			elseif mine.a == Store.Me(scene) and (mine.r or 0) == rev and not mine.ok then
 				mine.ok, mine.fail = true, nil
 				pending[id] = nil
 				ns:Fire("MSG", scene.id, mine, "state", false)
@@ -1128,7 +1282,7 @@ function P.SyncReport(scene)
 		lines[#lines + 1] = "no exchange running"
 	end
 	for _, full in ipairs(Store.Members(scene, "in")) do
-		if full ~= ns.me then
+		if not Store.IsOwn(full) then
 			local p = peers[full]
 			local seen = p and p.seen and p.seen[scene.id]
 			local theirs = "not heard from"
@@ -1137,7 +1291,7 @@ function P.SyncReport(scene)
 			end
 			local user = P.User(full)
 			lines[#lines + 1] = ("%s: %s, %s, %s asks, protocol %s"):format(ns.Short(full), P.IsOnline(full) and "online" or "offline",
-				theirs, ns.me < full and "I" or "they", user and tostring(user.v) or "?")
+				theirs, Store.Me(scene) < full and "I" or "they", user and tostring(user.v) or "?")
 		end
 	end
 	local keys = {}
@@ -1181,7 +1335,7 @@ end
 --   done, total   progress of the exchange, for the first two
 --   theirs, mine  post counts, when their copy reports one
 function P.SyncState(scene, full)
-	if full == ns.me or not P.IsOnline(full) or Store.Mine(scene) ~= "in" then
+	if Store.IsOwn(full) or not P.IsOnline(full) or Store.Mine(scene) ~= "in" then
 		return nil
 	end
 	local pr = progress[scene.id] and progress[scene.id][full]
@@ -1251,7 +1405,7 @@ function P.TypingIn(scene, mode)
 end
 
 function P.SetChar(scene, key)
-	scene.myChar = key
+	Store.Local(scene).myChar = key
 	if Store.Mine(scene) == "in" then
 		local packet = { k = "pres", s = scene.id, c = Chars.Presence(scene) }
 		for _, full in ipairs(targets(scene, false)) do
@@ -1284,7 +1438,7 @@ function P.Profile(scene, author, name)
 	if not name then
 		return nil, "none"
 	end
-	if author == ns.me then
+	if author == Store.Me(scene) then
 		local own = Chars.ProfileByName(name)
 		return own, own and "ready" or "none"
 	end
@@ -1530,7 +1684,9 @@ end)
 ns:On("LOGOUT", function()
 	for full, p in pairs(peers) do
 		if p.online then
-			Comm.SendNow(full, { k = "bye" })
+			for _, me in ipairs(identities(full)) do
+				Comm.SendNow(full, { k = "bye", as = me ~= ns.me and me or nil })
+			end
 		end
 	end
 end)

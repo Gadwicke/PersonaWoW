@@ -21,7 +21,7 @@ end
 -- Version 2 added the rule that unknown extra fields on messages and scene
 -- details are kept and passed on, so later versions can add to them.
 -- Version 3 added circles; older copies ignore everything about them.
-ns.PROTO = 3
+ns.PROTO = 4
 ns.PROTO_CIRCLES = 3
 ns.PROTO_MIN = 1
 ns.PREFIX = "PersonaRP"
@@ -365,6 +365,12 @@ local function initDB()
 	account.portraits = account.portraits or {}
 	account.selves = account.selves or {}
 	account.settings = account.settings or {}
+	-- Scenes are kept once for the whole account, so every character of
+	-- yours sees them. `mine` lists your characters; `sceneState` holds what
+	-- differs per character (what has been read, who they write as).
+	account.scenes = account.scenes or {}
+	account.mine = account.mine or {}
+	account.sceneState = account.sceneState or {}
 	local settings = account.settings
 	if settings.sound == nil then settings.sound = true end
 	if settings.toast == nil then settings.toast = true end
@@ -373,9 +379,9 @@ local function initDB()
 	settings.opacity = settings.opacity or 100
 	if settings.badge == nil then settings.badge = true end
 	if settings.unitMenu == nil then settings.unitMenu = true end
+	if settings.shareScenes == nil then settings.shareScenes = true end
 
 	local char = PersonaCharDB
-	char.scenes = char.scenes or {}
 	char.invites = char.invites or {}
 	char.drafts = char.drafts or {}
 	char.linked = char.linked or {}
@@ -398,7 +404,21 @@ local function migrateIdentity()
 	if old == ns.me then
 		return
 	end
-	for _, scene in pairs(db.scenes) do
+	local account = ns.account
+	if account.mine[old] and not account.mine[ns.me] then
+		account.mine[ns.me], account.mine[old] = account.mine[old], nil
+	end
+	if account.sceneState[old] and not account.sceneState[ns.me] then
+		account.sceneState[ns.me], account.sceneState[old] = account.sceneState[old], nil
+	end
+	local scenes = {}
+	for _, scene in pairs(db.scenes or {}) do
+		scenes[#scenes + 1] = scene
+	end
+	for _, scene in pairs(account.scenes) do
+		scenes[#scenes + 1] = scene
+	end
+	for _, scene in ipairs(scenes) do
 		if scene.members[old] and not scene.members[ns.me] then
 			scene.members[ns.me] = scene.members[old]
 			scene.members[old] = nil
@@ -433,6 +453,22 @@ frame:SetScript("OnEvent", function(_, event, arg1)
 	elseif event == "PLAYER_LOGIN" then
 		ns.InitIdentity()
 		migrateIdentity()
+		local _, class = UnitClass("player")
+		ns.account.mine[ns.me] = { class = class, at = GetServerTime() }
+		-- Scenes this character saved before they were shared by the account.
+		-- Each is merged with whatever copy another character already
+		-- brought. One that cannot be moved stays where it was.
+		if ns.db.scenes then
+			for id, scene in pairs(ns.db.scenes) do
+				local ok, moved = pcall(ns.Store.Adopt, scene)
+				if ok and moved then
+					ns.db.scenes[id] = nil
+				end
+			end
+			if next(ns.db.scenes) == nil then
+				ns.db.scenes = nil
+			end
+		end
 		ns:Fire("LOGIN")
 	elseif event == "PLAYER_LOGOUT" then
 		ns:Fire("LOGOUT")

@@ -97,7 +97,7 @@ local function chime()
 end
 
 ns:On("MSG", function(sceneId, msg, result, live)
-	if result ~= "new" or not live or not msg or msg.a == ns.me or msg.d then
+	if result ~= "new" or not live or not msg or ns.Store.IsOwn(msg.a) or msg.d then
 		return
 	end
 	if UI.IsViewing(sceneId, msg.m) then

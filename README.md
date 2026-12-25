@@ -35,6 +35,9 @@ messages.
   or a name in chat. If they don't have Persona, one click whispers them where to
   get it.
 - Spin off a new scene that continues the current one with the same members.
+- Your scenes follow you across your characters: read and write from any of
+  them, as the character who is a member. Your own characters join without an
+  invitation.
 - Rename, describe, archive or leave a scene; remove members.
 - An advisory turn order, typing indicators and delivery ticks.
 
@@ -88,6 +91,7 @@ messages.
 | `/persona toast` | Turn pop-up notifications on or off |
 | `/persona debug` | Print layout details for a bug report |
 | `/persona sync` | Print how the open scene's history is syncing, for a bug report |
+| `/persona net` | Print what has been sent and received since login, for a bug report |
 
 ## Works with
 
@@ -106,6 +110,10 @@ messages.
 - **Who can invite you.** Players on your ignore list never can. An option limits
   invitations to friends, guild members, your group and people you already write
   with.
+- **Writing from another character.** When you write in a scene from a character
+  that is not a member, the others are shown your member character, not the one
+  you are on. That name is hidden by Persona's display only: the game still
+  delivers the hidden messages from the character you are logged into.
 - **What is sent, and to whom.** Scene content goes only to that scene's members.
   A circle's member list goes only to its members. In a guild, Persona tells
   guildmates' copies of the addon that you use it.

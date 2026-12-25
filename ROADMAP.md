@@ -39,7 +39,7 @@ Released (0.3.1).
 
 ## 0.4: Circles
 
-In beta (0.4.0 beta 2).
+In beta (0.4.0 beta 3).
 
 Organizer tools need a notion of a group that outlasts a single scene.
 

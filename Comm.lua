@@ -51,8 +51,114 @@ local function decode(body)
 	return ns.Codec.Deserialize(data)
 end
 
-local function noteWhisper(full)
-	local key = ns.Short(full):lower()
+-- When one of a member's other characters is sitting in for them, what is
+-- meant for the member travels to that character instead:
+-- member -> { via = the character online, at = time }.
+local routes = {}
+
+local function sibHash(seat, name)
+	name = name:lower()
+	return ("%.0f%.0f"):format(ns.Store.Hash(seat .. "\1" .. name), ns.Store.Hash(name .. "\2" .. seat))
+end
+
+-- What a character tells the people it shares scenes with so that they can
+-- recognise its player's other characters without learning their names.
+-- `seat` is the character the list is given for: this one, or one of the
+-- player's others it is sitting in for.
+function Comm.Siblings(seat)
+	seat = seat or ns.me
+	local out = {}
+	for full in pairs(ns.account.mine) do
+		if full ~= seat and ns.IsId(full) and #out < 24 then
+			out[#out + 1] = sibHash(seat, full)
+		end
+	end
+	table.sort(out)
+	return out
+end
+
+-- Remembers what `seat` said about its player's other characters.
+function Comm.NoteSiblings(seat, list)
+	if type(list) ~= "table" then
+		return
+	end
+	local set, count = {}, 0
+	for _, value in pairs(list) do
+		if type(value) == "string" and #value <= 24 and count < 24 then
+			set[value] = true
+			count = count + 1
+		end
+	end
+	ns.account.siblings = ns.account.siblings or {}
+	ns.account.siblings[seat] = count > 0 and set or nil
+end
+
+-- A character may sit in for a member who named it, or for a member whose
+-- player is known to be the same as that of one who did: two members who
+-- each named the other.
+local function mayStandIn(seat, sender)
+	local all = ns.account.siblings
+	local known = all and all[seat]
+	if not known then
+		return false
+	end
+	if known[sibHash(seat, sender)] then
+		return true
+	end
+	for other, theirs in pairs(all) do
+		if other ~= seat and theirs[sibHash(other, sender)] and theirs[sibHash(other, seat)] and known[sibHash(seat, other)] then
+			return true
+		end
+	end
+	return false
+end
+
+-- The character answering for `full` right now, if it is not `full` itself.
+function Comm.Route(full)
+	local route = routes[full]
+	return route and route.via or nil
+end
+
+function Comm.Unroute(full)
+	routes[full] = nil
+end
+
+-- Marks a packet about a scene as sent on behalf of the member this
+-- character is sitting in for.
+local function sign(packet)
+	if packet.as ~= nil then
+		return
+	end
+	local id = packet.s
+	if type(id) == "table" then
+		id = id.id
+	end
+	local scene = type(id) == "string" and ns.Store.Get(id) or nil
+	if scene then
+		local me = ns.Store.Me(scene)
+		if me ~= ns.me then
+			packet.as = me
+		end
+	end
+end
+
+-- Where a packet for `target` really goes, and the packet to send there.
+local function address(target, packet)
+	sign(packet)
+	local via = Comm.Route(target)
+	if not via then
+		return target, packet
+	end
+	local copy = {}
+	for key, value in pairs(packet) do
+		copy[key] = value
+	end
+	copy.to = target
+	return via, copy
+end
+
+local function noteWhisper(full, via)
+	local key = ns.Short(via or full):lower()
 	local entry = whispered[key]
 	if not entry then
 		entry = {}
@@ -85,7 +191,7 @@ local function onPartSent(arg, didSend, result)
 	if not arg.target then
 		return
 	end
-	noteWhisper(arg.target)
+	noteWhisper(arg.target, arg.via)
 	if arg.callback then
 		arg.callback(didSend ~= false)
 	end
@@ -106,17 +212,19 @@ end
 -- prio is "ALERT", "NORMAL" or "BULK". callback(sent) runs once the last part
 -- has left the throttle queue.
 function Comm.Send(target, packet, prio, callback)
-	if not target or target == ns.me then
+	if not target or ns.Store.IsOwn(target) then
 		return
 	end
+	local via
+	via, packet = address(target, packet)
 	local body = encode(packet)
-	local whisperTarget = ns.WhisperTarget(target)
+	local whisperTarget = ns.WhisperTarget(via)
 	prio = prio or "NORMAL"
-	noteWhisper(target)
+	noteWhisper(target, via)
 
 	if #body <= 255 then
 		ChatThrottleLib:SendAddonMessage(prio, PREFIX, body, "WHISPER", whisperTarget, target,
-			onPartSent, { target = target, callback = callback })
+			onPartSent, { target = target, via = via, callback = callback })
 		return
 	end
 
@@ -128,7 +236,7 @@ function Comm.Send(target, packet, prio, callback)
 		local control = (pos == 1) and FIRST or (finish and LAST or MIDDLE)
 		pos = pos + PART
 		ChatThrottleLib:SendAddonMessage(prio, PREFIX, control .. sid .. chunk, "WHISPER", whisperTarget, target,
-			onPartSent, { target = target, callback = finish and callback or nil })
+			onPartSent, { target = target, via = via, callback = finish and callback or nil })
 	end
 end
 
@@ -155,9 +263,11 @@ end
 -- Sends immediately, bypassing the throttle. Only for the farewell at logout,
 -- when queued messages would never leave.
 function Comm.SendNow(target, packet)
+	local via
+	via, packet = address(target, packet)
 	local body = encode(packet)
 	if #body <= 255 and C_ChatInfo and C_ChatInfo.SendAddonMessage then
-		pcall(C_ChatInfo.SendAddonMessage, PREFIX, body, "WHISPER", ns.WhisperTarget(target))
+		pcall(C_ChatInfo.SendAddonMessage, PREFIX, body, "WHISPER", ns.WhisperTarget(via))
 	end
 end
 
@@ -165,9 +275,32 @@ end
 -- kinds meant for it are ever acted on.
 local function deliver(sender, body, guild)
 	local packet = decode(body)
-	if type(packet) == "table" and type(packet.k) == "string" then
-		ns:Fire(guild and "PACKET_GUILD" or "PACKET", sender, packet)
+	if type(packet) ~= "table" or type(packet.k) ~= "string" then
+		return
 	end
+	if guild then
+		ns:Fire("PACKET_GUILD", sender, packet)
+		return
+	end
+	if packet.as ~= nil then
+		-- Sent by a member's other character on the member's behalf. It is
+		-- believed only if the member named that character beforehand.
+		local seat = packet.as
+		if not ns.IsId(seat) or seat == sender or ns.Store.IsOwn(seat) or not mayStandIn(seat, sender) then
+			return
+		end
+		routes[seat] = { via = sender, at = GetTime() }
+		sender = seat
+	elseif routes[sender] then
+		routes[sender] = nil -- the member is on that character again
+	end
+	if packet.to ~= nil and (packet.to == ns.me or not ns.Store.IsOwn(packet.to)) then
+		if packet.to ~= ns.me then
+			return -- meant for a character that is not this player's
+		end
+		packet.to = nil
+	end
+	ns:Fire("PACKET", sender, packet)
 end
 
 local function onAddonMessage(prefix, text, channel, sender)

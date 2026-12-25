@@ -226,6 +226,14 @@ local function build()
 	toggle("unitMenu", "Persona in right-click player menus",
 		"Adds \"Invite to scene\" to the menu you get by right-clicking a player, a name in chat, or a group, friend or guild member.")
 
+	heading("YOUR CHARACTERS")
+	toggle("shareScenes", "Use my scenes on all my characters",
+		"When on, a character of yours that is not in a scene can still read and write there, in place of one of your characters who is. The other members see the member character; this character's name is not shown to them. When off, such scenes can only be read.",
+		function()
+			ns:Fire("SCENE", UI.scene and UI.scene.id or nil)
+			ns:Fire("PRESENCE", ns.me)
+		end)
+
 	heading("TOOLTIPS")
 	toggle("badge", "Persona badge on player tooltips",
 		"Marks other Persona users when you point at them, and lets them see the same about you. To find out, your game quietly asks theirs; people without the addon notice nothing. People you share a scene with are always marked.")
@@ -260,6 +268,8 @@ local function build()
 		rows.knownOnly:SetActive(s.knownOnly and true or false)
 		rows.unitMenu:SetLabel(s.unitMenu and "On" or "Off")
 		rows.unitMenu:SetActive(s.unitMenu and true or false)
+		rows.shareScenes:SetLabel(s.shareScenes and "On" or "Off")
+		rows.shareScenes:SetActive(s.shareScenes and true or false)
 		rows.badge:SetLabel(s.badge and "On" or "Off")
 		rows.badge:SetActive(s.badge and true or false)
 		rows.opacity.value:SetText((tonumber(s.opacity) or 100) .. "%")

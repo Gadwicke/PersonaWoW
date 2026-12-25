@@ -379,7 +379,7 @@ end
 -- The character key in use for a scene (falls back to the default identity if
 -- the chosen character was deleted).
 function Chars.KeyFor(scene)
-	local key = scene.myChar
+	local key = ns.Store.Local(scene).myChar
 	if key == Chars.NONE or (key and ns.account.chars[key]) then
 		return key
 	end

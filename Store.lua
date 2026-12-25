@@ -97,12 +97,121 @@ end
 -- Scenes
 -- ---------------------------------------------------------------------------
 
+-- Scenes belong to the account: every character of the player's sees the
+-- same copy, whichever of them is a member.
 function Store.Scenes()
-	return ns.db.scenes
+	return ns.account.scenes
 end
 
 function Store.Get(id)
-	return id and ns.db.scenes[id] or nil
+	return id and ns.account.scenes[id] or nil
+end
+
+-- What one character (this one, unless `who` is given) keeps to itself about
+-- a scene: { read = { ic, ooc }, myChar }.
+function Store.Local(scene, who)
+	who = who or Store.Me(scene)
+	local all = ns.account.sceneState
+	local mine = all[who]
+	if not mine then
+		mine = {}
+		all[who] = mine
+	end
+	local state = mine[scene.id]
+	if not state then
+		state = { read = { ic = 0, ooc = 0 } }
+		mine[scene.id] = state
+	end
+	state.read = state.read or { ic = 0, ooc = 0 }
+	return state
+end
+
+-- True if `full` is one of the player's own characters (this one included).
+function Store.IsOwn(full)
+	return full == ns.me or ns.account.mine[full] ~= nil
+end
+
+-- The player's other characters, by name.
+function Store.OwnCharacters()
+	local out = {}
+	for full in pairs(ns.account.mine) do
+		if full ~= ns.me and ns.IsId(full) then
+			out[#out + 1] = full
+		end
+	end
+	table.sort(out)
+	return out
+end
+
+-- Another character of the player's who is in the scene, or nil.
+-- If several are, the one chosen for this scene on this character, or else
+-- the one played most recently.
+function Store.OwnIn(scene)
+	local chosen = ns.db.seats and ns.db.seats[scene.id]
+	if chosen and chosen ~= ns.me and ns.account.mine[chosen] and Store.State(scene, chosen) == "in" then
+		return chosen
+	end
+	local found, foundAt
+	for full, info in pairs(ns.account.mine) do
+		if full ~= ns.me and Store.State(scene, full) == "in" then
+			local at = type(info) == "table" and tonumber(info.at) or 0
+			if not found or at > foundAt or (at == foundAt and full < found) then
+				found, foundAt = full, at
+			end
+		end
+	end
+	return found
+end
+
+-- Every other character of the player's who is in the scene.
+function Store.OwnMembers(scene)
+	local out = {}
+	for _, full in ipairs(Store.OwnCharacters()) do
+		if Store.State(scene, full) == "in" then
+			out[#out + 1] = full
+		end
+	end
+	return out
+end
+
+-- Takes in a scene as one character saved it before scenes were shared by
+-- the account, merging it with the copy another character brought.
+function Store.Adopt(old)
+	if type(old) ~= "table" or type(old.id) ~= "string" or type(old.members) ~= "table" or type(old.msgs) ~= "table" then
+		return false
+	end
+	local state = { read = type(old.read) == "table" and old.read or { ic = 0, ooc = 0 }, myChar = old.myChar }
+	old.read, old.myChar = nil, nil
+	ns.account.sceneState[ns.me] = ns.account.sceneState[ns.me] or {}
+	ns.account.sceneState[ns.me][old.id] = state
+	local scene = ns.account.scenes[old.id]
+	if not scene then
+		ns.account.scenes[old.id] = old
+		return true
+	end
+	if (old.metaTs or 0) > (scene.metaTs or 0) then
+		scene.title, scene.desc, scene.archived, scene.metaTs = old.title, old.desc, old.archived, old.metaTs
+		scene.owner, scene.extra = old.owner, old.extra
+	end
+	for full, entry in pairs(old.members) do
+		local mine = scene.members[full]
+		if not mine or entry.t > mine.t then
+			scene.members[full] = entry
+		end
+	end
+	for id, msg in pairs(old.msgs) do
+		local current = scene.msgs[id]
+		if not current or (msg.r or 0) > (current.r or 0) then
+			scene.msgs[id] = msg
+		end
+	end
+	-- A fresh table, so the lists worked out from the old one are dropped.
+	local msgs = {}
+	for id, msg in pairs(scene.msgs) do
+		msgs[id] = msg
+	end
+	scene.msgs = msgs
+	return true
 end
 
 function Store.Create(title, desc)
@@ -117,14 +226,16 @@ function Store.Create(title, desc)
 		archived = false,
 		members = { [ns.me] = { s = "in", t = stamp, j = stamp } },
 		msgs = {},
-		read = { ic = 0, ooc = 0 },
 	}
-	ns.db.scenes[scene.id] = scene
+	ns.account.scenes[scene.id] = scene
 	return scene
 end
 
 function Store.Delete(id)
-	ns.db.scenes[id] = nil
+	ns.account.scenes[id] = nil
+	for _, states in pairs(ns.account.sceneState) do
+		states[id] = nil
+	end
 	ns.db.drafts[id] = nil
 	cache[id] = nil
 end
@@ -147,13 +258,26 @@ function Store.State(scene, full)
 	return entry and entry.s or nil
 end
 
+-- Who this player is in a scene: the character they are on if it is a
+-- member, otherwise one of their other characters who is. On a character
+-- that is not in the scene, the player reads and writes as the one that is.
+function Store.Me(scene)
+	if Store.State(scene, ns.me) ~= "in" and ns.settings.shareScenes ~= false then
+		local other = Store.OwnIn(scene)
+		if other then
+			return other
+		end
+	end
+	return ns.me
+end
+
 function Store.Mine(scene)
-	return Store.State(scene, ns.me)
+	return Store.State(scene, Store.Me(scene))
 end
 
 -- True when we are a current member and the scene accepts posts from `full`.
 function Store.BothIn(scene, full)
-	return Store.State(scene, ns.me) == "in" and Store.State(scene, full) == "in"
+	return Store.Mine(scene) == "in" and Store.State(scene, full) == "in" and not Store.IsOwn(full)
 end
 
 function Store.SetMember(scene, full, state)
@@ -324,9 +448,8 @@ function Store.CreateFromMeta(meta)
 		extra = meta.z,
 		members = meta.mb,
 		msgs = {},
-		read = { ic = 0, ooc = 0 },
 	}
-	ns.db.scenes[scene.id] = scene
+	ns.account.scenes[scene.id] = scene
 	return scene
 end
 
@@ -520,8 +643,9 @@ end
 
 function Store.LastOwn(scene, mode)
 	local list = Store.List(scene, mode)
+	local me = Store.Me(scene)
 	for i = #list, 1, -1 do
-		if list[i].a == ns.me then
+		if list[i].a == me then
 			return list[i]
 		end
 	end
@@ -554,27 +678,30 @@ function Store.Stats(scene)
 end
 
 function Store.Unread(scene, mode)
+	if Store.Mine(scene) ~= "in" then
+		return 0 -- another character's scene, or one this character left
+	end
 	local list = Store.List(scene, mode)
-	local read = scene.read and scene.read[mode] or 0
+	local read = Store.Local(scene).read[mode] or 0
 	local count = 0
 	for i = #list, 1, -1 do
 		local msg = list[i]
 		if msg.t <= read then
 			break
 		end
-		if msg.a ~= ns.me then
+		if not Store.IsOwn(msg.a) then
 			count = count + 1
 		end
 	end
 	return count
 end
 
-function Store.MarkRead(scene, mode)
+function Store.MarkRead(scene, mode, who)
 	local list = Store.List(scene, mode)
 	local last = list[#list]
-	scene.read = scene.read or { ic = 0, ooc = 0 }
-	if last and last.t > (scene.read[mode] or 0) then
-		scene.read[mode] = last.t
+	local read = Store.Local(scene, who).read
+	if last and last.t > (read[mode] or 0) then
+		read[mode] = last.t
 		return true
 	end
 	return false

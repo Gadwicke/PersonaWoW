@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.4.0 beta 3 (2026-12-25)
+
+- **Your scenes on all your characters.** Scenes are now kept once for the
+  account instead of once per character. Log into any character and every
+  scene your characters are in is there, with its full history.
+- **Write from any character.** On a character that is not in a scene, you
+  read and write as your character who is. The other members see that member
+  character; the name of the character you are really on is not shown to
+  them. If several of your characters are in the scene, the scene menu lets
+  you choose which one to write as. An option turns this off, leaving such
+  scenes readable only.
+- **No invitations between your own characters.** Inviting one of your own
+  characters, by name or from "Add one of my characters" in the scene menu,
+  puts them straight in. A character sitting in can also join under its own
+  name from the scene menu.
+- History saved by earlier versions moves over the first time each character
+  logs in. Where two characters hold copies of the same scene, the copies are
+  merged: every post either had is kept, and the newer version of each post
+  and of each member's status wins.
+- Writing from a non-member character needs the other members to be on this
+  version, and each of your characters has to have logged in once since
+  updating. Until then, posts written that way wait and are delivered the
+  next time the member character itself is online.
+
 ## 0.4.0 beta 2 (2026-12-24)
 
 - Fixed: a character returning to a scene could stay cut off from it. If

@@ -286,7 +286,7 @@ end
 
 ns:On("MSG", function(_, msg, result, live)
 	refresh()
-	if msg and result == "new" and live and msg.a ~= ns.me then
+	if msg and result == "new" and live and not ns.Store.IsOwn(msg.a) then
 		flash()
 	end
 end)

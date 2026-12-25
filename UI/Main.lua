@@ -75,7 +75,7 @@ local function sceneMenu(scene)
 	}
 	items[#items + 1] = { separator = true }
 	local mine = Store.Mine(scene)
-	local owner = scene.owner == ns.me and mine == "in"
+	local owner = scene.owner == Store.Me(scene) and mine == "in"
 	if owner then
 		items[#items + 1] = { text = "Scene details...", func = function() UI.SceneDialog(scene) end }
 		items[#items + 1] = {
@@ -85,6 +85,45 @@ local function sceneMenu(scene)
 	end
 	if mine == "in" and not scene.archived then
 		items[#items + 1] = { text = "Invite someone...", func = function() UI.InviteDialog(scene) end }
+		local added = false
+		for _, full in ipairs(Store.OwnCharacters()) do
+			if Store.State(scene, full) ~= "in" then
+				if not added then
+					items[#items + 1] = { text = "Add one of my characters", title = true }
+					added = true
+				end
+				items[#items + 1] = { text = F.Escape(ns.Short(full)), func = function() UI.InviteTo(scene, full) end }
+			end
+		end
+		if added then
+			items[#items + 1] = { separator = true }
+		end
+	end
+	if mine == "in" and Store.Me(scene) ~= ns.me then
+		local seats = Store.OwnMembers(scene)
+		if #seats > 1 then
+			items[#items + 1] = { text = "Write here as", title = true }
+			for _, full in ipairs(seats) do
+				items[#items + 1] = {
+					text = F.Escape(ns.Short(full)),
+					checked = full == Store.Me(scene),
+					func = function() ns.Proto.SetSeat(scene, full) end,
+				}
+			end
+			items[#items + 1] = { separator = true }
+		end
+	end
+	if ns.Proto.CanJoinOwn(scene) then
+		-- This character is here in place of another of the player's.
+		items[#items + 1] = {
+			text = "Join as " .. F.Escape(ns.Short(ns.me)) .. " too",
+			func = function()
+				UI.Confirm("Join " .. F.Escape(scene.title) .. " as " .. F.Escape(ns.Short(ns.me))
+					.. "?\n\nThe other members will see this character's name. Without joining, you write here as "
+					.. F.Escape(ns.Short(Store.OwnIn(scene))) .. " and this character stays unnamed.",
+					"Join", function() ns.Proto.JoinOwn(scene) end)
+			end,
+		}
 	end
 	items[#items + 1] = { text = "Spin off a new scene...", func = function() UI.SpinoffDialog(scene) end }
 	items[#items + 1] = { text = "Export...", func = function() UI.ExportDialog(scene) end }
@@ -101,7 +140,9 @@ local function sceneMenu(scene)
 		end
 	end
 	items[#items + 1] = { separator = true }
-	if mine == "in" then
+	if mine ~= "in" and Store.OwnIn(scene) then
+		-- The copy is shared with a character who is still in the scene.
+	elseif mine == "in" then
 		items[#items + 1] = {
 			text = "Leave scene",
 			color = "e66666",
@@ -182,7 +223,7 @@ end
 
 local function messageMenu(msg)
 	local scene = UI.scene
-	if not scene or msg.a ~= ns.me or msg.d then
+	if not scene or msg.a ~= Store.Me(scene) or msg.d then
 		return -- only your own posts have a menu
 	end
 	if Store.Mine(scene) ~= "in" or scene.archived then
@@ -288,12 +329,15 @@ local function refreshSidebar()
 	for _, scene in pairs(Store.Scenes()) do
 		local mine = Store.Mine(scene)
 		local rank = 1
-		if mine ~= "in" then
+		local other = mine ~= "in" and Store.OwnIn(scene) or nil
+		if other then
+			rank = 2.5 -- another of your characters is in it
+		elseif mine ~= "in" then
 			rank = 3
 		elseif scene.archived then
 			rank = 2
 		end
-		entries[#entries + 1] = { scene = scene, rank = rank, at = lastActivity(scene) }
+		entries[#entries + 1] = { scene = scene, rank = rank, at = lastActivity(scene), other = other }
 	end
 	table.sort(entries, function(a, b)
 		if a.rank ~= b.rank then
@@ -319,8 +363,10 @@ local function refreshSidebar()
 			local scene = entry.scene
 			local selected = UI.scene == scene
 			local sub
-			if entry.rank == 3 then
-				sub = "You left this scene"
+			if entry.other then
+				sub = F.Escape(ns.Short(entry.other)) .. " is in this scene"
+			elseif entry.rank == 3 then
+				sub = Store.Mine(scene) == nil and "Not a member" or "You left this scene"
 			elseif scene.archived then
 				sub = "Archived"
 			else
@@ -379,7 +425,14 @@ local function refreshHeader()
 	local mine = Store.Mine(scene)
 	header.title:SetText(F.Escape(scene.title))
 	local badge = ""
-	if mine ~= "in" then
+	local other = mine ~= "in" and Store.OwnIn(scene)
+	if mine == "in" and Store.Me(scene) ~= ns.me then
+		badge = "|cff" .. F.C.gold .. "Here as " .. F.Escape(ns.Short(Store.Me(scene))) .. "|r   "
+	elseif other then
+		badge = "|cff" .. F.C.gold .. F.Escape(ns.Short(other)) .. " is in this scene|r   "
+	elseif mine == nil then
+		badge = "|cffe66666Not a member|r   "
+	elseif mine ~= "in" then
 		badge = "|cffe66666You left this scene|r   "
 	elseif scene.archived then
 		badge = "|cff" .. F.C.gold .. "Archived|r   "
@@ -428,12 +481,12 @@ local function presenceRow(index)
 	UI.Tip(row, nil, nil)
 	row:SetScript("OnClick", function(self)
 		local scene = UI.scene
-		if not scene or not self.full or self.full == ns.me then
+		if not scene or not self.full or self.full == Store.Me(scene) then
 			return
 		end
 		local full = self.full
 		local state = Store.State(scene, full)
-		local owner = scene.owner == ns.me and Store.Mine(scene) == "in"
+		local owner = scene.owner == Store.Me(scene) and Store.Mine(scene) == "in"
 		local items = { { text = F.Escape(ns.Short(full)), title = true } }
 		items[#items + 1] = { text = "Invite to another scene...", func = function() UI.InviteMenu(full, true) end }
 		items[#items + 1] = { text = "Invite to a circle...", func = function() UI.CircleInviteMenu(full) end }
@@ -509,7 +562,7 @@ local function refreshPresence()
 				UI.TintText(row.name, K.muted)
 			end
 			local char = ns.Proto.CharOf(scene, entry.full)
-			if char and (entry.online or entry.full == ns.me) then
+			if char and (entry.online or entry.full == Store.Me(scene)) then
 				row.char:SetText("|cff" .. F.C.muted .. "as|r |cff" .. char.color .. F.Escape(char.name) .. "|r")
 			elseif entry.online then
 				row.char:SetText("|cff" .. F.C.muted .. "OOC|r")
@@ -543,7 +596,7 @@ local function refreshPresence()
 				row.tipTitle, row.tipBody = "Not in sync yet", body
 			end
 		end
-		if entry.invited or entry.full == ns.me then
+		if entry.invited or entry.full == Store.Me(scene) then
 			row.tipTitle, row.tipBody = nil, nil
 		end
 		row:Show()
@@ -1132,7 +1185,7 @@ ns:On("MSG", function(sceneId, msg, result, live)
 	if UI.scene and UI.scene.id == sceneId and msg then
 		local list = msg.m == "ic" and icList or oocList
 		list:Refresh()
-		local fromOther = result == "new" and msg.a ~= ns.me
+		local fromOther = result == "new" and not Store.IsOwn(msg.a)
 		if fromOther then
 			list:NoteNew()
 		end
