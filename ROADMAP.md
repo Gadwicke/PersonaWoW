@@ -39,7 +39,7 @@ Released (0.3.1).
 
 ## 0.4: Circles
 
-In beta (0.4.0 beta 3).
+Released (0.4.0).
 
 Organizer tools need a notion of a group that outlasts a single scene.
 
@@ -48,6 +48,8 @@ Organizer tools need a notion of a group that outlasts a single scene.
 - **Guild circles.** Created from your guild; membership follows the roster and
   news reaches everyone online at once.
 - **Free circles.** Invite-based, for communities and groups that span guilds.
+- **Your scenes on all your characters.** Scenes are kept once for the account;
+  a character that is not a member writes as one of your characters who is.
 - **In-game communities** are not used directly: addons can read a community's
   member list, but no hidden channel to a community is documented. A community is
   mirrored as a free circle. Filling a circle from a community's member list is a possible later

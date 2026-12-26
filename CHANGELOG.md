@@ -1,7 +1,21 @@
 # Changelog
 
-## 0.4.0 beta 3 (2026-12-25)
+## 0.4.0 (2026-12-25)
 
+- **Circles.** A circle is a named group that outlasts a scene: the people you
+  write with, a community, or a guild. Open them from the Circles button under
+  the scene list, or with `/persona circles`.
+- **Invite-only circles.** Create one, invite people by name, from the
+  right-click menu on a player, or from Persona's member lists and character
+  cards, and choose which members are organizers.
+  Organizers invite and remove members and edit the circle's details.
+- **Guild circles.** A guild master, or the rank below, can set one up for the
+  guild. Its members are the guild roster, its organizers are the ranks the guild
+  master chooses, and guildmates online with Persona get it straight away.
+- **Scenes for a circle.** "New scene" in a circle starts a scene and invites its
+  members together. For a guild, that is the members online with Persona.
+- People in one of your circles count as known when invitations are limited to
+  people you know.
 - **Your scenes on all your characters.** Scenes are now kept once for the
   account instead of once per character. Log into any character and every
   scene your characters are in is there, with its full history.
@@ -23,33 +37,8 @@
   version, and each of your characters has to have logged in once since
   updating. Until then, posts written that way wait and are delivered the
   next time the member character itself is online.
-
-## 0.4.0 beta 2 (2026-12-24)
-
-- Fixed: a character returning to a scene could stay cut off from it. If
-  people had joined while that character was away, and they were the only
-  members online, it never learned of them: it saw nobody online, received
-  no posts, and they did not see it. It now catches up from them, within a
-  few minutes of logging in. Only the returning character needs the update.
 - `/persona net` prints what Persona has sent and received since login, for
   tracking down connection trouble.
-
-## 0.4.0 beta 1 (2026-12-24)
-
-- **Circles.** A circle is a named group that outlasts a scene: the people you
-  write with, a community, or a guild. Open them from the Circles button under
-  the scene list, or with `/persona circles`.
-- **Invite-only circles.** Create one, invite people by name, from the
-  right-click menu on a player, or from Persona's member lists and character
-  cards, and choose which members are organizers.
-  Organizers invite and remove members and edit the circle's details.
-- **Guild circles.** A guild master, or the rank below, can set one up for the
-  guild. Its members are the guild roster, its organizers are the ranks the guild
-  master chooses, and guildmates online with Persona get it straight away.
-- **Scenes for a circle.** "New scene" in a circle starts a scene and invites its
-  members together. For a guild, that is the members online with Persona.
-- People in one of your circles count as known when invitations are limited to
-  people you know.
 - Fixed: someone removed from a scene while offline was never told, and kept
   seeing themselves as a member.
 
