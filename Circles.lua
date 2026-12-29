@@ -24,6 +24,10 @@ local Store, Comm, P = ns.Store, ns.Comm, ns.Proto
 local C = {}
 ns.Circles = C
 
+-- Extension points for Events.lua.
+C.guildHello = {} -- fn(packet): adds to what is said on the guild channel
+C.guildHeard = {} -- fn(sender, packet): reads what a guildmate said
+
 local MAX_MEMBERS = 80
 local STATES = { ["in"] = true, inv = true, out = true }
 
@@ -868,8 +872,12 @@ local function sayHello(wantReply)
 	if not circle or Comm.Locked() then
 		return
 	end
-	Comm.Broadcast({ k = "ghi", v = ns.PROTO, mv = ns.PROTO_MIN, av = ns.VERSION, g = circle.id,
-		mt = guildStamp(circle), q = wantReply and true or nil }, "BULK")
+	local packet = { k = "ghi", v = ns.PROTO, mv = ns.PROTO_MIN, av = ns.VERSION, g = circle.id,
+		mt = guildStamp(circle), q = wantReply and true or nil }
+	for _, add in ipairs(C.guildHello) do
+		add(packet)
+	end
+	Comm.Broadcast(packet, "BULK")
 end
 
 local function broadcastGuild(circle)
@@ -986,12 +994,19 @@ ns:On("PACKET_GUILD", function(sender, t)
 			return
 		end
 		offerGuild(tonumber(t.mt) or 0)
+		for _, read in ipairs(C.guildHeard) do
+			read(sender, t)
+		end
 		if t.q then
 			-- Answer privately, so a login does not set the whole guild talking.
 			C_Timer.After(1 + math.random() * 9, function()
 				local current = C.Guild()
 				if current and current.id == t.g then
-					Comm.Send(sender, { k = "gh", v = ns.PROTO, mv = ns.PROTO_MIN, g = current.id, mt = guildStamp(current) }, "BULK")
+					local answer = { k = "gh", v = ns.PROTO, mv = ns.PROTO_MIN, g = current.id, mt = guildStamp(current) }
+					for _, add in ipairs(C.guildHello) do
+						add(answer)
+					end
+					Comm.Send(sender, answer, "BULK")
 				end
 			end)
 		end
@@ -1011,6 +1026,9 @@ P.On("gh", function(sender, t)
 	end
 	noteGuildUser(sender)
 	offerGuild(tonumber(t.mt) or 0)
+	for _, read in ipairs(C.guildHeard) do
+		read(sender, t)
+	end
 end, true)
 
 -- ---------------------------------------------------------------------------

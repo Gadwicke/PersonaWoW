@@ -57,6 +57,8 @@ Organizer tools need a notion of a group that outlasts a single scene.
 
 ## 0.5: Organizer tools
 
+In progress.
+
 - **Events.** A time, a description, signups and reminders, owned by a circle or a
   scene.
 - **Calendar.** A matching entry in the in-game calendar.

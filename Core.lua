@@ -21,8 +21,11 @@ end
 -- Version 2 added the rule that unknown extra fields on messages and scene
 -- details are kept and passed on, so later versions can add to them.
 -- Version 3 added circles; older copies ignore everything about them.
-ns.PROTO = 4
+-- Version 4 added sitting in for one of your own characters.
+-- Version 5 added events.
+ns.PROTO = 5
 ns.PROTO_CIRCLES = 3
+ns.PROTO_EVENTS = 5
 ns.PROTO_MIN = 1
 ns.PREFIX = "PersonaRP"
 
@@ -371,6 +374,7 @@ local function initDB()
 	account.scenes = account.scenes or {}
 	account.mine = account.mine or {}
 	account.sceneState = account.sceneState or {}
+	account.events = account.events or {}
 	local settings = account.settings
 	if settings.sound == nil then settings.sound = true end
 	if settings.toast == nil then settings.toast = true end

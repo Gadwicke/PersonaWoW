@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.5.0-beta1 (2026-12-28)
+
+- **Events.** Set a date for a circle or a scene: a name, a time, a place and a
+  description. Open them from the Events button under the scene list, or with
+  `/persona events`. Everyone sees the time in their own time zone.
+- **Signups.** Answer Going, Maybe or Can't make it; everyone in the circle or
+  scene sees who is coming. People who were offline catch up when they are
+  next online with someone who has the event.
+- **Reminders.** A pop-up and a chat line when an event is added, when one you
+  signed up for moves or is cancelled, fifteen minutes before it starts, and
+  when it starts.
+- **Who can set dates.** In a circle, its organizers. In a scene, any member;
+  the event's maker and the scene's owner can change or cancel it. A guild
+  circle's events reach guildmates over the guild channel.
+- **Calendar.** "Calendar" puts an event in the game's own calendar for your
+  character.
+- **Group invites.** "Invite to group" invites everyone who signed up as going
+  to your party or raid.
+
 ## 0.4.0 (2026-12-25)
 
 - **Circles.** A circle is a named group that outlasts a scene: the people you

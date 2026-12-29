@@ -7,7 +7,8 @@ and for anyone writing a tool that reads Persona's data.
 Current protocol version: **4**. Oldest version still accepted: **1**.
 Version 3 added circles; a copy on version 1 or 2 ignores everything about them.
 Version 4 added sitting in (see Identities); older copies ignore packets sent
-that way.
+that way. Version 5 added events; they are only sent to copies on version 5 or
+later.
 
 ## Compatibility rules
 
@@ -121,6 +122,34 @@ and the member list is untouched.
 Packets about a scene are only acted on when both players are current members of
 it, apart from invitations.
 
+### Events
+
+An event belongs to a scene (`o` = `s`) or a circle (`o` = `c`) and is held by
+every member of it. Its details carry one stamp (`mt`) and each person's answer
+carries its own; the later stamp wins. A cancelled event keeps its record with
+`x` set, so the cancellation spreads. Events more than 30 days past are dropped
+and no longer exchanged.
+
+- `evs` carries whole events: `o`, `oi` (the owner's id), `s` (the scene id, for
+  a scene's events) and `e`, a list of events. It is whispered to the members
+  online, or sent on the guild channel for a guild's circle, whenever an event
+  or an answer changes.
+- `hi` carries `ev`: for each scene and invite-only circle the two share,
+  `s:<id>` or `c:<id>` to `{ h, t }`, a fingerprint of its events and the stamp
+  of the latest change held. Whoever holds the later stamp sends the events
+  changed since the other's; with equal stamps and different fingerprints both
+  send everything.
+- `ghi` and `gh` carry `eh` and `et`, the same two values for the guild
+  circle's events. A guildmate holding newer ones announces them on the guild
+  channel after a random wait, unless someone else does first.
+
+An event on the wire: `id`, `o`, `oi`, `ti` (name), `de` (description), `wh`
+(place), `at` (start, a stamp), `du` (length in minutes), `by` (who made it),
+`cr`, `mt`, `x` (cancelled) and `rs` (name to `{ s, t }`, where `s` is `y`, `m`,
+`n` or absent for an answer taken back). An event is accepted from any current
+member of its scene or circle; who may change one is enforced by the sender's
+copy, as with scene details.
+
 ## Records
 
 **Scene details** (`s` in `inv` and `meta`)
@@ -212,6 +241,7 @@ Two saved variables, both plain tables of text, numbers and booleans.
 | `settings` | Options |
 | `scenes` | Scene id to the scene: the details above under longer names (`title`, `desc`, `owner`, `created`, `metaTs`, `archived`, `members`, `extra`) and `msgs` (message id to message, as above) |
 | `sceneState` | Per character, then per scene: `read` (what has been read in each stream) and `myChar` (who they write as) |
+| `events` | Event id to the event, under longer names (`title`, `desc`, `where`, `at`, `dur`, `by`, `created`, `metaTs`, `x`, `rsvp`) with `o` and `oi` as on the wire |
 | `mine` | The player's characters that have logged in with Persona: name to `{ class, at }` |
 | `siblings` | What each known member has said about their player's other characters: member name to a set of `sb` strings |
 
@@ -222,6 +252,8 @@ Two saved variables, both plain tables of text, numbers and booleans.
 | Key | Contents |
 |---|---|
 | `scenes` | Only in data from before scenes were shared by the account; moved to `PersonaDB.scenes` at login and merged with any copy already there |
+| `eventNotes` | Which reminders have been shown |
+| `calendared` | Events put in the game's calendar, and the time they had then |
 | `seats` | Scene id to the member character chosen to write as there, when several of the player's are in it |
 | `invites` | Pending invitations |
 | `declined` | Invitations turned down |

@@ -125,6 +125,16 @@ local function sceneMenu(scene)
 			end,
 		}
 	end
+	if ns.Events.CanCreate("s", scene) then
+		items[#items + 1] = { text = "Set a date...", func = function() UI.EventDialog(nil, "s", scene) end }
+	end
+	for _, event in ipairs(ns.Events.List("s", scene.id)) do
+		items[#items + 1] = {
+			text = "Event: " .. F.Escape(event.title) .. ", " .. UI.EventWhen(event.at, true),
+			color = "c9a86a",
+			func = function() UI.Events(event.id) end,
+		}
+	end
 	items[#items + 1] = { text = "Spin off a new scene...", func = function() UI.SpinoffDialog(scene) end }
 	items[#items + 1] = { text = "Export...", func = function() UI.ExportDialog(scene) end }
 	local parent, parentTitle, children = ns.Proto.Lineage(scene)
@@ -410,6 +420,7 @@ local function refreshSidebar()
 	end
 	frame.scenesButton:SetLabel(waiting and "Scenes |cff" .. F.C.gold .. "*|r" or "Scenes")
 	sidebar.circles:SetLabel(UI.CirclesWaiting and UI.CirclesWaiting() and "Circles |cff" .. F.C.gold .. "*|r" or "Circles")
+	sidebar.eventsButton:SetLabel(UI.EventsWaiting and UI.EventsWaiting() and "Events |cff" .. F.C.gold .. "*|r" or "Events")
 	sidebar.hint:SetShown(#entries == 0)
 end
 
@@ -933,8 +944,11 @@ local function build()
 	sidebar.hint:SetWordWrap(true)
 	sidebar.new = UI.Button(sidebar, "New scene", SIDEBAR - 16, 24, function() UI.SceneDialog(nil) end)
 	sidebar.new:SetPoint("BOTTOMLEFT", 8, 86)
-	sidebar.circles = UI.Button(sidebar, "Circles", SIDEBAR - 16, 22, function() UI.Circles() end)
+	local half = math.floor((SIDEBAR - 16 - 4) / 2)
+	sidebar.circles = UI.Button(sidebar, "Circles", half, 22, function() UI.Circles() end)
 	sidebar.circles:SetPoint("BOTTOMLEFT", 8, 60)
+	sidebar.eventsButton = UI.Button(sidebar, "Events", SIDEBAR - 16 - 4 - half, 22, function() UI.Events() end)
+	sidebar.eventsButton:SetPoint("LEFT", sidebar.circles, "RIGHT", 4, 0)
 	sidebar.chars = UI.Button(sidebar, "Characters", SIDEBAR - 16, 22, UI.CharacterManager)
 	sidebar.chars:SetPoint("BOTTOMLEFT", 8, 34)
 	sidebar.options = UI.Button(sidebar, "Options", SIDEBAR - 16, 22, function() UI.Options() end)

@@ -141,6 +141,47 @@ ns:On("CIRCLE_INVITE", function(id, sender, meta)
 		.. "\". Type /persona circles to answer.")
 end)
 
+-- Events: a new date, a change to one you signed up for, and reminders.
+local function eventToast(title, event, body)
+	chime()
+	UI.Toast(title, body, function() UI.Events(event.id) end)
+	ns.Print(body)
+end
+
+ns:On("EVENT_NEW", function(event)
+	eventToast("New event", event, F.Escape(event.title) .. " for " .. F.Escape(ns.Events.OwnerName(event)) .. ": "
+		.. UI.EventWhen(event.at) .. ". Type /persona events to sign up.")
+end)
+
+ns:On("EVENT_CHANGED", function(event, what)
+	if what == "cancelled" then
+		eventToast("Event cancelled", event, F.Escape(event.title) .. " has been cancelled.")
+	else
+		eventToast("Event moved", event, F.Escape(event.title) .. " is now on " .. UI.EventWhen(event.at) .. ".")
+	end
+end)
+
+ns:On("EVENT_SOON", function(event, minutes)
+	eventToast("Starting soon", event, F.Escape(event.title) .. " starts in " .. minutes .. (minutes == 1 and " minute" or " minutes")
+		.. (event.where ~= "" and (", at " .. F.Escape(event.where)) or "") .. ".")
+end)
+
+ns:On("EVENT_NOW", function(event)
+	eventToast("Starting now", event, F.Escape(event.title) .. " is starting"
+		.. (event.where ~= "" and (" at " .. F.Escape(event.where)) or "") .. ".")
+end)
+
+ns:On("EVENTS_LOGIN", function()
+	local waiting = ns.Events.Unanswered()
+	if waiting > 0 then
+		ns.Print(waiting .. (waiting == 1 and " event is" or " events are") .. " waiting for your answer. Type /persona events.")
+	end
+end)
+
+ns:On("EVENTS", function()
+	ns:Fire("INVITES")
+end)
+
 ns:On("CIRCLE_INVITES", function()
 	ns:Fire("INVITES")
 end)
@@ -200,6 +241,8 @@ local function slash(input)
 		UI.Options()
 	elseif command == "circles" or command == "circle" then
 		UI.Circles()
+	elseif command == "events" or command == "event" or command == "calendar" then
+		UI.Events()
 	elseif command == "sync" then
 		if not UI.scene then
 			ns.Print("Open a scene first.")
@@ -233,7 +276,7 @@ local function slash(input)
 		end
 		ns.Print("Minimap button " .. (ns.settings.minimap.hide and "hidden" or "shown") .. ".")
 	else
-		ns.Print("Commands: /persona (open), /persona circles, /persona options (themes, fonts, tooltip badge), /persona mini, /persona edit (move the strip and pop-up), /persona font <size>, /persona sound, /persona toast, /persona minimap")
+		ns.Print("Commands: /persona (open), /persona circles, /persona events, /persona options (themes, fonts, tooltip badge), /persona mini, /persona edit (move the strip and pop-up), /persona font <size>, /persona sound, /persona toast, /persona minimap")
 	end
 end
 

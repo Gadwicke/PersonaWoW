@@ -483,6 +483,15 @@ function refresh()
 
 	pane.invite:SetShown(not guild)
 	pane.invite:SetDisabled(not organizer)
+	pane.event:ClearAllPoints()
+	pane.event:SetPoint("LEFT", guild and pane.scene or pane.edit, "RIGHT", 6, 0)
+	if guild then
+		pane.edit:ClearAllPoints()
+		pane.edit:SetPoint("LEFT", pane.event, "RIGHT", 6, 0)
+	else
+		pane.edit:ClearAllPoints()
+		pane.edit:SetPoint("LEFT", pane.invite, "RIGHT", 6, 0)
+	end
 	pane.edit:SetDisabled(not organizer)
 	pane.leave:SetShown(not guild)
 end
@@ -558,6 +567,17 @@ local function build()
 		end
 	end)
 	pane.edit:SetPoint("LEFT", pane.invite, "RIGHT", 6, 0)
+	pane.event = UI.Button(pane, "Event", 66, 24, function()
+		local circle = current()
+		if circle then
+			if ns.Events.CanCreate("c", circle) then
+				UI.EventDialog(nil, "c", circle)
+			else
+				UI.Events()
+			end
+		end
+	end)
+	UI.Tip(pane.event, "Events", "Organizers set a date for the circle; everyone else sees what is planned.")
 	pane.leave = UI.Button(pane, "Leave", 66, 24, function()
 		local circle = current()
 		if circle then

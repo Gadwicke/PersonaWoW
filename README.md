@@ -83,6 +83,7 @@ messages.
 |---|---|
 | `/persona` or `/prp` | Open or close the window |
 | `/persona circles` | Open your circles |
+| `/persona events` | Open the events you can go to |
 | `/persona options` | Themes, fonts, opacity, tooltip badge |
 | `/persona mini` | Switch to the minified strip |
 | `/persona edit` | Move the strip and pop-up in Edit Mode |
@@ -101,6 +102,13 @@ messages.
 - **ElvUI, EllesmereUI, GW2 UI.** Matching themes; the ElvUI theme follows your
   ElvUI colours.
 - **LibSharedMedia.** Any fonts it provides are offered in the font pickers.
+
+**Events**
+- Set a date for a circle or a scene, with a place and a description. Times are
+  shown in each person's own time zone.
+- Sign up as going, maybe or not; see who is coming.
+- Reminders before it starts, an entry in the game's calendar, and one click to
+  invite everyone who signed up to your group.
 
 ## Good to know
 
@@ -127,8 +135,7 @@ messages.
 
 ## Roadmap
 
-- **Next:** organizer tools for circles: events, signups, calendar entries and
-  group invites.
+- **Next:** polishing the organizer tools.
 
 The full plan is in [ROADMAP.md](ROADMAP.md); what has shipped is in
 [CHANGELOG.md](CHANGELOG.md). How copies of Persona talk to each other, and what
