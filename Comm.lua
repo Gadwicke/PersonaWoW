@@ -19,6 +19,69 @@ local streamCounter = 0
 local incoming = {} -- sender .. stream id -> { parts, size, at }
 local whispered = {} -- lower-case short name -> { full = name, at = time }
 
+-- ---------------------------------------------------------------------------
+-- SHA-256, for proving that two characters belong to the same player.
+-- ---------------------------------------------------------------------------
+
+local band, bor, bxor, bnot = bit.band, bit.bor, bit.bxor, bit.bnot
+local rshift, lshift = bit.rshift, bit.lshift
+
+local K256 = {
+	0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+	0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+	0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+	0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+	0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+	0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+	0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+	0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+}
+
+local function rotr(x, n)
+	return bor(rshift(x, n), lshift(x, 32 - n))
+end
+
+local function add(a, b)
+	return (a % 4294967296 + b % 4294967296) % 4294967296
+end
+
+local function sha256(text)
+	local length = #text
+	local padding = (55 - length) % 64
+	local bits = length * 8
+	text = text .. "\128" .. ("\0"):rep(padding) .. string.char(
+		0, 0, 0, math.floor(bits / 4294967296) % 256,
+		math.floor(bits / 16777216) % 256, math.floor(bits / 65536) % 256, math.floor(bits / 256) % 256, bits % 256)
+	local h = { 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19 }
+	local w = {}
+	for block = 1, #text, 64 do
+		for i = 1, 16 do
+			local a, b, c, d = text:byte(block + (i - 1) * 4, block + i * 4 - 1)
+			w[i] = a * 16777216 + b * 65536 + c * 256 + d
+		end
+		for i = 17, 64 do
+			local x, y = w[i - 15], w[i - 2]
+			local s0 = bxor(rotr(x, 7), rotr(x, 18), rshift(x, 3))
+			local s1 = bxor(rotr(y, 17), rotr(y, 19), rshift(y, 10))
+			w[i] = add(add(w[i - 16], s0), add(w[i - 7], s1))
+		end
+		local a, b, c, d, e, f, g, hh = h[1], h[2], h[3], h[4], h[5], h[6], h[7], h[8]
+		for i = 1, 64 do
+			local s1 = bxor(rotr(e, 6), rotr(e, 11), rotr(e, 25))
+			local ch = bxor(band(e, f), band(bnot(e), g))
+			local t1 = add(add(add(hh, s1), add(ch, K256[i])), w[i])
+			local s0 = bxor(rotr(a, 2), rotr(a, 13), rotr(a, 22))
+			local maj = bxor(band(a, b), band(a, c), band(b, c))
+			local t2 = add(s0, maj)
+			hh, g, f, e, d, c, b, a = g, f, e, add(d, t1), c, b, a, add(t1, t2)
+		end
+		h[1], h[2], h[3], h[4] = add(h[1], a), add(h[2], b), add(h[3], c), add(h[4], d)
+		h[5], h[6], h[7], h[8] = add(h[5], e), add(h[6], f), add(h[7], g), add(h[8], hh)
+	end
+	return ("%08x%08x%08x%08x%08x%08x%08x%08x"):format(h[1], h[2], h[3], h[4], h[5], h[6], h[7], h[8])
+end
+Comm.Sha256 = sha256
+
 local function nextStreamId()
 	streamCounter = (streamCounter + 1) % 3600
 	return string.char(48 + math.floor(streamCounter / 60), 48 + streamCounter % 60)
@@ -111,6 +174,59 @@ local function mayStandIn(seat, sender)
 		end
 	end
 	return false
+end
+
+-- A new character cannot have been named beforehand, so there is a second
+-- way in. Every player has a secret kept with the account's saved data. A
+-- member gives each person it shares scenes with a check value made from
+-- that secret, the member's name and the other person's name. A character
+-- that holds the same secret can then show the value the check was made
+-- from. What one person is shown is of no use with anyone else.
+local function accountKey()
+	local key = ns.account.key
+	if type(key) ~= "string" or #key ~= 64 then
+		local seed = { tostring(ns.me), tostring(GetServerTime()), tostring(GetTime()), tostring(time()) }
+		for i = 1, 16 do
+			seed[#seed + 1] = tostring(math.random(0, 2147483646))
+		end
+		if debugprofilestop then
+			seed[#seed + 1] = tostring(debugprofilestop())
+		end
+		key = sha256(table.concat(seed, "|"))
+		ns.account.key = key
+	end
+	return key
+end
+
+-- What shows `whom` that this player is also the player of `seat`.
+function Comm.Proof(seat, whom)
+	return sha256(accountKey() .. "\1" .. seat:lower() .. "\1" .. whom:lower()):sub(1, 32)
+end
+
+local function checkOf(proof)
+	return sha256("persona-check\1" .. proof):sub(1, 32)
+end
+
+-- What `seat` hands `whom` to test such a proof against later.
+function Comm.Check(seat, whom)
+	return checkOf(Comm.Proof(seat, whom))
+end
+
+-- Remembers the check `seat` gave to `whom`, one of this player's characters.
+function Comm.NoteCheck(seat, whom, value)
+	if type(value) ~= "string" or #value ~= 32 then
+		return
+	end
+	ns.account.seatChecks = ns.account.seatChecks or {}
+	local mine = ns.account.seatChecks[seat] or {}
+	ns.account.seatChecks[seat] = mine
+	mine[whom:lower()] = value
+end
+
+local function proves(seat, whom, proof)
+	local all = ns.account.seatChecks
+	local value = all and all[seat] and all[seat][whom:lower()]
+	return value ~= nil and type(proof) == "string" and #proof == 32 and checkOf(proof) == value
 end
 
 -- The character answering for `full` right now, if it is not `full` itself.
@@ -286,8 +402,18 @@ local function deliver(sender, body, guild)
 		-- Sent by a member's other character on the member's behalf. It is
 		-- believed only if the member named that character beforehand.
 		local seat = packet.as
-		if not ns.IsId(seat) or seat == sender or ns.Store.IsOwn(seat) or not mayStandIn(seat, sender) then
+		if not ns.IsId(seat) or seat == sender or ns.Store.IsOwn(seat) then
 			return
+		end
+		if not mayStandIn(seat, sender) then
+			local whom = type(packet.to) == "string" and packet.to or ns.me
+			if packet.k ~= "hi" or not ns.Store.IsOwn(whom) or not proves(seat, whom, packet.pf) then
+				return
+			end
+			-- Proven by the player's secret: known from here on.
+			ns.account.siblings = ns.account.siblings or {}
+			ns.account.siblings[seat] = ns.account.siblings[seat] or {}
+			ns.account.siblings[seat][sibHash(seat, sender)] = true
 		end
 		routes[seat] = { via = sender, at = GetTime() }
 		sender = seat

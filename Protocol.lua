@@ -232,6 +232,8 @@ local function buildHi(to, wantReply, light, as)
 	if as ~= ns.me then
 		packet.as = as
 		packet.sb = Comm.Siblings(as)
+		packet.pf = Comm.Proof(as, to)
+		packet.sk = Comm.Check(as, to)
 		return packet
 	end
 	local invites = {}
@@ -242,6 +244,7 @@ local function buildHi(to, wantReply, light, as)
 	if ns.settings.shareScenes ~= false then
 		local siblings = Comm.Siblings()
 		packet.sb = #siblings > 0 and siblings or nil
+		packet.sk = Comm.Check(as, to)
 	end
 	for _, build in ipairs(P.hiBuilders) do
 		build(to, packet)
@@ -282,6 +285,9 @@ handlers.hi = function(sender, t)
 	if t.sb ~= nil then
 		-- From the member, or from a character already accepted in their place.
 		Comm.NoteSiblings(sender, t.sb)
+	end
+	if t.sk ~= nil and Store.IsOwn(acting) then
+		Comm.NoteCheck(sender, acting, t.sk)
 	end
 	local listed = type(t.sc) == "table" and t.sc or {}
 	local theirInvites = {}

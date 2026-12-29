@@ -86,6 +86,15 @@ and the member list is untouched.
   one decimal string. The names themselves are not sent. A `hi` from an accepted
   stand-in may carry `sb` for its seat too. A sender also passes if it was named
   by another member who named the seat and was named by the seat in return.
+- A character made later cannot have been named, so there is a second way in.
+  The account keeps a random secret (`key`). A `hi` sent as a seat, by the seat
+  or by a stand-in, carries `sk`: the first 32 hex digits of
+  SHA-256("persona-check" 0x01 proof), where proof is the first 32 hex digits of
+  SHA-256(key 0x01 seat 0x01 receiver), names in lower case. The receiver keeps
+  `sk` per seat and per own character. A stand-in's `hi` also carries `pf`, the
+  proof itself. A `hi` from a sender not yet named is accepted if `pf` matches
+  the stored `sk`, and the sender counts as named from then on. A proof shown
+  to one person is useless with any other.
   Anything else with `as` is dropped.
 - Once accepted, the receiver treats the packet as coming from the seat and
   sends what is meant for the seat to the stand-in instead, adding `to` (the
@@ -243,6 +252,8 @@ Two saved variables, both plain tables of text, numbers and booleans.
 | `sceneState` | Per character, then per scene: `read` (what has been read in each stream) and `myChar` (who they write as) |
 | `events` | Event id to the event, under longer names (`title`, `desc`, `where`, `at`, `dur`, `by`, `created`, `metaTs`, `x`, `rsvp`) with `o` and `oi` as on the wire |
 | `mine` | The player's characters that have logged in with Persona: name to `{ class, at }` |
+| `key` | The account's secret for proving that two characters share a player. Never sent |
+| `seatChecks` | The `sk` each member gave: member name to own character (lower case) to value |
 | `siblings` | What each known member has said about their player's other characters: member name to a set of `sb` strings |
 
 `profile` is `{ title, race, class, age, currently }`.
