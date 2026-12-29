@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.1 (2026-12-29)
+
+- Fix: a character made after your other characters last spoke to someone
+  could not take their place in a scene. It saw everyone as offline and its
+  posts did not arrive. Characters are now recognised by a secret kept with
+  your account's saved data, not only by a list of names sent in advance.
+  Each member character, or one already writing for it, has to be online with
+  the other person once on this version before it takes effect for them.
+
 ## 0.4.0 (2026-12-25)
 
 - **Circles.** A circle is a named group that outlasts a scene: the people you
