@@ -259,8 +259,78 @@ function P.Hello(to, wantReply, light, as)
 		Comm.Send(to, buildHi(to, wantReply, light, as), "NORMAL")
 		return
 	end
-	for _, me in ipairs(identities(to)) do
+	local mine = identities(to)
+	for _, me in ipairs(mine) do
 		Comm.Send(to, buildHi(to, wantReply, light, me), "NORMAL")
+	end
+	-- Not known to be online: they may be on another of their characters,
+	-- whose name only shows once it writes. Try those seen before.
+	if wantReply and not light and not P.IsOnline(to) and not Comm.Route(to) then
+		local tried = {}
+		local function try(via)
+			if not tried[via] and via ~= to then
+				tried[via] = true
+				for _, me in ipairs(mine) do
+					Comm.Send(to, buildHi(to, true, true, me), "NORMAL", nil, via)
+				end
+			end
+		end
+		-- Someone online under their own name whom `to` named as another
+		-- of their characters.
+		for other, p in pairs(peers) do
+			if p.online and not Comm.Route(other) and not Store.IsOwn(other) and Comm.MayStandIn(to, other) then
+				try(other)
+			end
+		end
+		for _, via in ipairs(Comm.StandIns(to)) do
+			try(via)
+		end
+	end
+end
+
+-- Two members who are both on characters outside the scene cannot find each
+-- other: each writes to a name that is offline. A third member who hears
+-- from both tells each where the other is.
+local function shares(a, b)
+	for _, scene in pairs(Store.Scenes()) do
+		if Store.State(scene, a) == "in" and Store.State(scene, b) == "in" then
+			return true
+		end
+	end
+	return false
+end
+
+local function introduce(seat)
+	local via = Comm.Route(seat)
+	if not via then
+		return
+	end
+	for other, p in pairs(peers) do
+		local theirs = other ~= seat and p.online and Comm.Route(other)
+		if theirs and shares(seat, other) and allow("rt:" .. seat .. other, 120) then
+			limits["rt:" .. other .. seat] = GetTime()
+			Comm.Send(seat, { k = "rt", m = other, via = theirs, as = identities(seat)[1] ~= ns.me and identities(seat)[1] or nil }, "NORMAL")
+			Comm.Send(other, { k = "rt", m = seat, via = via, as = identities(other)[1] ~= ns.me and identities(other)[1] or nil }, "NORMAL")
+		end
+	end
+end
+
+handlers.rt = function(sender, t)
+	local acting = t.to or ns.me
+	local member, via = t.m, t.via
+	if not ns.IsId(member) or not ns.IsId(via) or Store.IsOwn(member) or Store.IsOwn(via) or member == via then
+		return
+	end
+	if P.IsOnline(member) or Comm.Route(member) or not allow("rtin:" .. member .. via, 60) then
+		return
+	end
+	-- Only for someone this character writes with, from someone who does too.
+	for _, scene in pairs(Store.Scenes()) do
+		if Store.Mine(scene) == "in" and Store.Me(scene) == acting and Store.State(scene, member) == "in"
+			and Store.State(scene, sender) == "in" then
+			Comm.Send(member, buildHi(member, true, nil, acting), "NORMAL", nil, via)
+			return
+		end
 	end
 end
 
@@ -282,6 +352,9 @@ handlers.hi = function(sender, t)
 	local p = peer(sender)
 	-- Which of this player's characters the greeting is for.
 	local acting = t.to or ns.me
+	if acting ~= ns.me and not seated(acting) then
+		return -- asked for a character of this player's that it is not sitting in for
+	end
 	if t.sb ~= nil then
 		-- From the member, or from a character already accepted in their place.
 		Comm.NoteSiblings(sender, t.sb)
@@ -357,6 +430,21 @@ handlers.hi = function(sender, t)
 	end
 	if t.q then
 		P.Hello(sender, false, nil, acting)
+	end
+	introduce(sender)
+	-- Someone heard from under their own name may also be the one sitting
+	-- in for a member who looks offline.
+	if t.as == nil and not Comm.Route(sender) then
+		for _, scene in pairs(Store.Scenes()) do
+			if Store.Mine(scene) == "in" then
+				for full, entry in pairs(scene.members) do
+					if entry.s == "in" and full ~= sender and not Store.IsOwn(full) and not P.IsOnline(full)
+						and Comm.MayStandIn(full, sender) and allow("alt:" .. full .. sender, 60) then
+						P.Hello(full, true)
+					end
+				end
+			end
+		end
 	end
 end
 
