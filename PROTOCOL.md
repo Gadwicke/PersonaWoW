@@ -95,6 +95,17 @@ and the member list is untouched.
   the stored `sk`, and the sender counts as named from then on. A proof shown
   to one person is useless with any other.
   Anything else with `as` is dropped.
+- Two stand-ins cannot reach each other by the seats' names, which are both
+  offline. Each client therefore keeps the last four characters it accepted
+  for a seat (`standIns`) and, when greeting a member not known to be online,
+  sends the same `hi` to those as well, with `to` set to the seat. It does
+  the same with anyone online under their own name whom the member named in
+  `sb`. A `hi` with `to` naming a character the receiver is not sitting in
+  for is ignored. For
+  characters never seen, a member who has a route to two seats that share a
+  scene sends each `rt` `{ m = the other seat, via = its stand-in }`. The
+  receiver takes it only as a hint from a fellow member of a scene with `m`:
+  it greets `via` with `to = m`, and the usual checks decide the rest.
 - Once accepted, the receiver treats the packet as coming from the seat and
   sends what is meant for the seat to the stand-in instead, adding `to` (the
   seat's name) so the stand-in knows which of its player's characters is meant.
@@ -224,6 +235,7 @@ Two saved variables, both plain tables of text, numbers and booleans.
 | `mine` | The player's characters that have logged in with Persona: name to `{ class, at }` |
 | `key` | The account's secret for proving that two characters share a player. Never sent |
 | `seatChecks` | The `sk` each member gave: member name to own character (lower case) to value |
+| `standIns` | Characters accepted in a member's place: member name to character name to when last seen |
 | `siblings` | What each known member has said about their player's other characters: member name to a set of `sb` strings |
 
 `profile` is `{ title, race, class, age, currently }`.

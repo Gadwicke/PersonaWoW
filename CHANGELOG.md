@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.2 (2027-01-02)
+
+- Fix: two people who were both on characters outside a scene could not find
+  each other, since each was writing to a name that was offline. Persona now
+  recognises someone who is online in another scene as the player of a
+  missing member, tries the other characters it has seen someone use, and a
+  third member who is online with both tells each where the other is.
+
 ## 0.4.1 (2026-12-29)
 
 - Fix: a character made after your other characters last spoke to someone

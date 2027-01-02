@@ -176,6 +176,8 @@ local function mayStandIn(seat, sender)
 	return false
 end
 
+Comm.MayStandIn = mayStandIn
+
 -- A new character cannot have been named beforehand, so there is a second
 -- way in. Every player has a secret kept with the account's saved data. A
 -- member gives each person it shares scenes with a check value made from
@@ -239,6 +241,36 @@ function Comm.Unroute(full)
 	routes[full] = nil
 end
 
+-- The characters that have sat in for `seat` before, most recent first.
+-- When the member is not on their own character, these are tried too.
+local KEEP_STANDINS = 4
+
+function Comm.StandIns(seat)
+	local known = ns.account.standIns and ns.account.standIns[seat]
+	local out = {}
+	for via in pairs(known or {}) do
+		out[#out + 1] = via
+	end
+	table.sort(out, function(a, b)
+		if known[a] ~= known[b] then
+			return known[a] > known[b]
+		end
+		return a < b
+	end)
+	return out
+end
+
+local function noteStandIn(seat, via)
+	ns.account.standIns = ns.account.standIns or {}
+	local known = ns.account.standIns[seat] or {}
+	ns.account.standIns[seat] = known
+	known[via] = GetServerTime()
+	local list = Comm.StandIns(seat)
+	for i = KEEP_STANDINS + 1, #list do
+		known[list[i]] = nil
+	end
+end
+
 -- Marks a packet about a scene as sent on behalf of the member this
 -- character is sitting in for.
 local function sign(packet)
@@ -259,10 +291,10 @@ local function sign(packet)
 end
 
 -- Where a packet for `target` really goes, and the packet to send there.
-local function address(target, packet)
+local function address(target, packet, through)
 	sign(packet)
-	local via = Comm.Route(target)
-	if not via then
+	local via = through or Comm.Route(target)
+	if not via or via == target then
 		return target, packet
 	end
 	local copy = {}
@@ -281,6 +313,7 @@ local function noteWhisper(full, via)
 		whispered[key] = entry
 	end
 	entry.full = full
+	entry.via = via ~= full and via or nil
 	entry.at = GetTime()
 end
 
@@ -326,13 +359,14 @@ end
 
 -- Sends a packet (a table) to one player.
 -- prio is "ALERT", "NORMAL" or "BULK". callback(sent) runs once the last part
--- has left the throttle queue.
-function Comm.Send(target, packet, prio, callback)
-	if not target or ns.Store.IsOwn(target) then
+-- has left the throttle queue. `through` sends it to that character instead,
+-- marked as meant for `target`: a guess at who is sitting in for them.
+function Comm.Send(target, packet, prio, callback, through)
+	if not target or ns.Store.IsOwn(target) or (through and ns.Store.IsOwn(through)) then
 		return
 	end
 	local via
-	via, packet = address(target, packet)
+	via, packet = address(target, packet, through)
 	local body = encode(packet)
 	local whisperTarget = ns.WhisperTarget(via)
 	prio = prio or "NORMAL"
@@ -416,6 +450,7 @@ local function deliver(sender, body, guild)
 			ns.account.siblings[seat][sibHash(seat, sender)] = true
 		end
 		routes[seat] = { via = sender, at = GetTime() }
+		noteStandIn(seat, sender)
 		sender = seat
 	elseif routes[sender] then
 		routes[sender] = nil -- the member is on that character again
@@ -492,6 +527,11 @@ local function offlineTarget(text)
 	local short = name:match("^([^%-]+)") or name
 	local entry = whispered[name:lower()] or whispered[short:lower()]
 	if entry and GetTime() - entry.at < 12 then
+		-- A guess at a stand-in that turned out to be offline says nothing
+		-- about the member.
+		if entry.via and entry.via ~= Comm.Route(entry.full) then
+			return entry.full, true
+		end
 		return entry.full
 	end
 	return nil
@@ -519,8 +559,8 @@ ns:On("LOGIN", function()
 		if event == "CHAT_MSG_ADDON" then
 			onAddonMessage(...)
 		else
-			local full = offlineTarget((...))
-			if full then
+			local full, guess = offlineTarget((...))
+			if full and not guess then
 				stats.unreachable = stats.unreachable + 1
 				ns:Fire("PEER_UNREACHABLE", full)
 			end
